@@ -1,0 +1,1779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>KML GENERATOR - DOED Nepal Hydropower Projects</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#002147">
+    <link rel="icon" href="icon-192.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root { --navy: #002147; --green: #2e7d32; --blue-btn: #0288d1; --border: #cbd5e1; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: #f1f5f9; margin: 0; padding: 5px; display: block; min-height: 100vh; overflow-y: auto; }
+        .container { width: 100%; max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); display: flex; flex-direction: column; margin-bottom: env(safe-area-inset-bottom); padding-bottom: 30px; }
+        .header-main { background: var(--navy); color: white; padding: 10px; font-weight: bold; text-align: center; font-size: 1rem; }
+        #map-container { position: relative; height: 450px; width: 100%; border-bottom: 2px solid var(--navy); background: #eee; }
+        #map { height: 100%; width: 100%; z-index: 1; }
+        .north-arrow { position: absolute; top: 60px; right: 10px; z-index: 1000; width: 30px; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+        .search-container { position: absolute; top: 10px; left: 10px; z-index: 1001; width: 210px; }
+        .search-box { display: flex; box-shadow: 0 2px 5px rgba(0,0,0,0.3); border-radius: 4px; overflow: hidden; background: white; }
+        .search-box input { width: 170px; padding: 8px; border: none; font-size: 0.8rem; outline: none; }
+        .search-box button { width: 40px; background: var(--navy); color: white; border: none; cursor: pointer; font-weight: bold; }
+        #suggestions { background: white; max-height: 200px; overflow-y: auto; display: none; border: 1px solid #ccc; z-index: 1002; position: absolute; width: 100%; box-shadow: 0 4px 8px rgba(0,0,0,0.2); }
+        .suggestion-item { padding: 10px; font-size: 0.75rem; cursor: pointer; border-bottom: 1px solid #eee; line-height: 1.2; }
+        .suggestion-item:hover { background-color: #f0f7ff; }
+        .suggestion-header { padding: 4px 10px; font-size: 0.65rem; font-weight: bold; color: #64748b; background: #f8fafc; border-bottom: 1px solid #e2e8f0; text-transform: uppercase; }
+        .district-label { background: none; border: none; box-shadow: none; color: #0000FF; font-weight: 900; font-size: 10px; text-transform: uppercase; }
+        .center-crosshair { position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin-top: -15px; margin-left: -15px; z-index: 2000; pointer-events: none; }
+        .center-crosshair::before, .center-crosshair::after { content: ''; position: absolute; background: red; }
+        .center-crosshair::before { top: 14px; left: 0; width: 30px; height: 2px; }
+        .center-crosshair::after { top: 0; left: 14px; width: 2px; height: 30px; }
+        .btn-center-map { position: absolute; bottom: 10px; right: 10px; z-index: 1001; background: #fff; border: 2px solid var(--navy); padding: 6px 10px; border-radius: 4px; font-size: 0.7rem; font-weight: bold; cursor: pointer; }
+        .btn-locate { position: absolute; bottom: 50px; right: 10px; z-index: 1001; background: rgba(255,255,255,0.95); border: none; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 1px rgba(0,0,0,0.08), 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1); transition: all 0.2s ease; }
+        .btn-locate:hover { box-shadow: 0 0 0 1px rgba(0,0,0,0.12), 0 8px 12px -2px rgba(0,0,0,0.15), 0 4px 6px -2px rgba(0,0,0,0.1); }
+        .btn-locate:hover svg { color: #3B82F6; stroke: #3B82F6; }
+        .btn-locate:active { transform: scale(0.95); }
+        .btn-locate svg { width: 20px; height: 20px; stroke: #64748b; fill: none; stroke-width: 2; transition: stroke 0.2s; }
+        .btn-locate.active svg { stroke: #3B82F6; }
+        .user-location-marker { width: 18px; height: 18px; position: relative; }
+        .user-location-core { width: 14px; height: 14px; background: #3B82F6; border-radius: 50%; border: 2.5px solid white; box-shadow: 0 1px 4px rgba(0,0,0,0.3); position: absolute; top: 2px; left: 2px; z-index: 2; }
+        .user-location-ping { width: 18px; height: 18px; background: rgba(59,130,246,0.25); border-radius: 50%; position: absolute; top: 0; left: 0; z-index: 1; animation: locPing 2s cubic-bezier(0,0,0.2,1) infinite; }
+        @keyframes locPing { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(3.5); opacity: 0; } }
+        /* Zoom Slider */
+        .zoom-slider-container { position: absolute; bottom: 10px; left: 10px; z-index: 1001; display: flex; flex-direction: column; align-items: center; background: rgba(255,255,255,0.95); border-radius: 8px; padding: 6px 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+        .zoom-slider-container button { background: none; border: none; font-size: 16px; font-weight: bold; color: var(--navy); cursor: pointer; padding: 2px 6px; line-height: 1; }
+        .zoom-slider-container button:hover { color: var(--blue-btn); }
+        .zoom-slider-container input[type="range"] { -webkit-appearance: slider-vertical; appearance: slider-vertical; width: 24px; height: 120px; margin: 4px 0; cursor: pointer; }
+        .status-banner { position: absolute; top: 55px; left: 10px; right: 10px; z-index: 1001; background: #fef3c7; color: #92400e; font-size: 0.65rem; font-weight: bold; padding: 6px 8px; border-radius: 4px; display: none; border: 1px solid #f59e0b; }
+        .status-banner.show { display: block; }
+        .status-banner.err { background: #fee2e2; color: #991b1b; border-color: #ef4444; }
+        .status-banner.ok { background: #dcfce7; color: #166534; border-color: #22c55e; }
+        .content { padding: 15px; flex: 1; }
+        .section-box { border: 1px solid #e2e8f0; border-radius: 4px; margin-bottom: 10px; }
+        .section-title { background: var(--navy); color: white; padding: 6px 10px; font-size: 0.75rem; font-weight: bold; }
+        .coord-grid { display: grid; grid-template-columns: 1.8fr 1.2fr 1.6fr 1.6fr 0.3fr 2.5fr; gap: 4px; padding: 8px; align-items: center; }
+        input[type="number"] { width: 100%; padding: 6px 2px; border: 1px solid var(--border); border-radius: 3px; text-align: center; font-size: 0.85rem; font-family: monospace; }
+        .dec-in { background-color: #fff9c4; font-weight: bold; }
+        .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        button.action-btn { padding: 12px 5px; width: 100%; border: none; border-radius: 6px; font-weight: bold; font-size: 0.8rem; cursor: pointer; }
+        .btn-gen { background: var(--green); color: white; margin-top: 10px; }
+        .btn-zoom { background: var(--blue-btn); color: white; }
+        .btn-reset { background: #cbd5e1; color: #334155; }
+        .credits-banner { background: #e2e8f0; color: #475569; text-align: center; padding: 12px; font-size: 0.7rem; font-weight: bold; border-top: 1px solid #cbd5e1; }
+        .toggle-section { padding: 8px 10px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
+        .toggle-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding: 4px 0; border-bottom: 1px solid #e2e8f0; }
+        .toggle-section-title { font-size: 0.75rem; font-weight: bold; color: var(--navy); }
+        .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+        .toggle-btn { width: 100%; padding: 8px 4px; border: 2px solid var(--navy); border-radius: 6px; background: white; color: var(--navy); font-weight: bold; font-size: 0.65rem; cursor: pointer; transition: all 0.2s; line-height: 1.2; }
+        .toggle-btn.active { background: var(--navy); color: white; }
+        .toggle-btn:hover { opacity: 0.85; }
+        .toggle-btn.full-width { grid-column: 1 / -1; }
+        .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+        .stats-bar { background: #e8f5e9; padding: 6px 10px; font-size: 0.7rem; font-weight: bold; color: #1b5e20; border-bottom: 1px solid #c8e6c9; text-align: center; }
+        .btn-doed-update { background: var(--blue-btn); color: white; border: none; padding: 4px 10px; border-radius: 4px; font-size: 0.65rem; font-weight: bold; cursor: pointer; white-space: nowrap; }
+        .btn-doed-update:hover { opacity: 0.85; }
+        .district-result-box { border: 1px solid #e2e8f0; border-radius: 6px; margin-top: 10px; background: #f0f9ff; overflow: hidden; }
+        .district-result-title { background: var(--navy); color: white; padding: 6px 10px; font-size: 0.75rem; font-weight: bold; }
+        .district-result-content { padding: 10px; font-size: 0.8rem; color: #334155; min-height: 30px; }
+        .district-tag { display: inline-block; background: #dbeafe; color: #1e40af; padding: 3px 8px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; margin: 2px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header-main">🏔️ KML GENERATOR - DOED Nepal Hydropower Projects</div>
+    <div id="map-container">
+        <div class="search-container">
+            <div class="search-box">
+                <input type="text" id="map-search" placeholder="Project, River, District" autocomplete="off">
+                <button onclick="triggerSearch()">Go</button>
+            </div>
+            <div id="suggestions"></div>
+        </div>
+        <svg class="north-arrow" viewBox="0 0 100 100">
+            <path d="M50 5 L35 50 L50 40 L65 50 Z" fill="red" />
+            <path d="M50 95 L35 50 L50 60 L65 50 Z" fill="white" stroke="#ccc" stroke-width="0.5" />
+        </svg>
+        <div class="center-crosshair"></div>
+        <button class="btn-center-map" onclick="getMapCenter()">GET CENTER</button>
+        <button class="btn-locate" id="btn-locate" onclick="flyToMyLocation()" title="Zoom to my location">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/></svg>
+        </button>
+        <div class="status-banner" id="status-banner"></div>
+        <div id="map"></div>
+    </div>
+    <div id="stats-bar" class="stats-bar">Loading...</div>
+    <div class="toggle-section">
+        <div class="toggle-header">
+            <span class="toggle-section-title">⚡ DOED HYDROPOWER PROJECT LAYERS</span>
+            <button class="btn-doed-update" onclick="fetchAllDOED();this.textContent='⏳ Fetching...';">🔄 Update from DOED</button>
+        </div>
+        <div class="toggle-grid">
+            <button class="toggle-btn" id="toggle_appsl_lt1" onclick="toggleLayer('appsl_lt1')"><span class="legend-dot" style="background:#e91e63"></span>App Survey &lt;1MW (3)</button>
+            <button class="toggle-btn" id="toggle_appsl_gt1" onclick="toggleLayer('appsl_gt1')"><span class="legend-dot" style="background:#9c27b0"></span>App Survey &gt;1MW (194)</button>
+            <button class="toggle-btn" id="toggle_sl_lt1" onclick="toggleLayer('sl_lt1')"><span class="legend-dot" style="background:#ff9800"></span>Survey Lic &lt;1MW (13)</button>
+            <button class="toggle-btn" id="toggle_sl_gt1" onclick="toggleLayer('sl_gt1')"><span class="legend-dot" style="background:#f44336"></span>Survey Lic &gt;1MW (212)</button>
+            <button class="toggle-btn" id="toggle_appgl" onclick="toggleLayer('appgl')"><span class="legend-dot" style="background:#4caf50"></span>App Gen Lic (57)</button>
+            <button class="toggle-btn" id="toggle_gl_lt1" onclick="toggleLayer('gl_lt1')"><span class="legend-dot" style="background:#00bcd4"></span>Gen Lic &lt;1MW (23)</button>
+            <button class="toggle-btn" id="toggle_gl_gt1" onclick="toggleLayer('gl_gt1')"><span class="legend-dot" style="background:#3f51b5"></span>Gen Lic &gt;1MW (258)</button>
+            <button class="toggle-btn" id="toggle_pp_lt1" onclick="toggleLayer('pp_lt1')"><span class="legend-dot" style="background:#795548"></span>⚡ Plants &lt;1MW (18)</button>
+            <button class="toggle-btn" id="toggle_pp_gt1" onclick="toggleLayer('pp_gt1')"><span class="legend-dot" style="background:#607d8b"></span>⚡ Plants &gt;1MW (189)</button>
+            <button class="toggle-btn" id="toggle_gon_studied" onclick="toggleLayer('gon_studied')"><span class="legend-dot" style="background:#ff5722"></span>📋 GoN Studied (32)</button>
+            <button class="toggle-btn" id="toggle_gon_under_study" onclick="toggleLayer('gon_under_study')"><span class="legend-dot" style="background:#8bc34a"></span>📋 GoN Under Study (37)</button>
+            <button class="toggle-btn full-width" id="toggle_hydro" onclick="toggleLayer('hydro')"><span class="legend-dot" style="background:#0288d1"></span>💧 Hydro Stations</button>
+            
+        </div>
+    </div>
+    <div class="content">
+        <div class="section-box">
+            <div class="section-title">NORTHING (LATITUDE)</div>
+            <div class="coord-grid"><div>Min Lat</div><input type="number" id="lat_min_d" oninput="syncDMS('lat_min')"><input type="number" id="lat_min_m" oninput="syncDMS('lat_min')"><input type="number" id="lat_min_s" step="any" oninput="syncDMS('lat_min')"><div>⇌</div><input type="number" id="lat_min_dec" class="dec-in" step="any" oninput="syncDec('lat_min')"></div>
+            <div class="coord-grid"><div>Max Lat</div><input type="number" id="lat_max_d" oninput="syncDMS('lat_max')"><input type="number" id="lat_max_m" oninput="syncDMS('lat_max')"><input type="number" id="lat_max_s" step="any" oninput="syncDMS('lat_max')"><div>⇌</div><input type="number" id="lat_max_dec" class="dec-in" step="any" oninput="syncDec('lat_max')"></div>
+        </div>
+        <div class="section-box">
+            <div class="section-title">EASTING (LONGITUDE)</div>
+            <div class="coord-grid"><div>Min Lon</div><input type="number" id="lon_min_d" oninput="syncDMS('lon_min')"><input type="number" id="lon_min_m" oninput="syncDMS('lon_min')"><input type="number" id="lon_min_s" step="any" oninput="syncDMS('lon_min')"><div>⇌</div><input type="number" id="lon_min_dec" class="dec-in" step="any" oninput="syncDec('lon_min')"></div>
+            <div class="coord-grid"><div>Max Lon</div><input type="number" id="lon_max_d" oninput="syncDMS('lon_max')"><input type="number" id="lon_max_m" oninput="syncDMS('lon_max')"><input type="number" id="lon_max_s" step="any" oninput="syncDMS('lon_max')"><div>⇌</div><input type="number" id="lon_max_dec" class="dec-in" step="any" oninput="syncDec('lon_max')"></div>
+        </div>
+        <div class="btn-row">
+            <button class="action-btn btn-reset" onclick="resetAll()">RESET</button>
+            <button class="action-btn btn-zoom" onclick="zoomToInputs()">PLOT / ZOOM</button>
+        </div>
+        <button class="action-btn btn-gen" onclick="generateKML()">EXPORT KML</button>
+        <div id="district-result" class="district-result-box" style="display:none;">
+            <div class="district-result-title">📍 AFFECTED DISTRICTS</div>
+            <div class="district-result-content" id="district-result-content">No data</div>
+        </div>
+    </div>
+    <div class="credits-banner">Data Source: DOED Nepal (doed.gov.np) | All data embedded offline | Created by Athot Karmacharya, MARCH 2026</div>
+</div>
+
+<script>
+// ============ MAP SETUP ============
+// Bing Maps quadkey tile layers
+var BingLayer = L.TileLayer.extend({
+    options: { tileType: 'h' },
+    getTileUrl: function(coords) {
+        var z = coords.z, x = coords.x, y = coords.y;
+        var quadKey = '';
+        for (var i = z; i > 0; i--) {
+            var digit = 0;
+            var mask = 1 << (i - 1);
+            if ((x & mask) !== 0) digit++;
+            if ((y & mask) !== 0) digit += 2;
+            quadKey += digit;
+        }
+        return 'https://ecn.t' + (Math.abs(x + y) % 8) + '.tiles.virtualearth.net/tiles/' + this.options.tileType + quadKey + '.jpeg?g=14188&mkt=en-US';
+    }
+});
+var bingHybrid = new BingLayer('', {attribution: 'Bing Maps', maxZoom: 19, tileType: 'h'});
+var googleHybrid = L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {subdomains: '0123', attribution: 'Google', maxZoom: 20});
+var googleSat = L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {subdomains: '0123', attribution: 'Google', maxZoom: 20});
+var topoMap = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {attribution: 'OpenTopoMap', maxZoom: 17});
+var osmMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution: '&copy; OpenStreetMap contributors', maxZoom: 19});
+
+var map = L.map('map', {zoomControl: false}).setView([28.3949, 84.1240], 7);
+bingHybrid.addTo(map);
+L.control.scale({position: 'bottomleft', metric: true, imperial: false}).addTo(map);
+
+// Track whichever base (satellite/hybrid/topo) layer is active, so the offline
+// downloader fetches tiles from the layer actually on screen.
+var currentBaseLayer = bingHybrid;
+map.on('baselayerchange', function(e) { currentBaseLayer = e.layer; });
+
+// ============ DISTRICT LAYER FROM GEOJSON ============
+var districtLayer = L.geoJson(null, {
+    style: { color: "#FFFF00", weight: 1.5, fillOpacity: 0.0 },
+    onEachFeature: function(feature, layer) {
+        var distName = feature.properties.DIST_EN || feature.properties.DISTRICT || feature.properties.name || feature.properties.Name || '';
+        if (distName) {
+            layer.bindPopup('<b style="font-size:14px;color:#1a237e">' + distName + '</b>');
+        }
+    }
+});
+
+// Load district data immediately and store raw GeoJSON for district identification
+var districtGeoJSON = null;
+fetch('https://raw.githubusercontent.com/mesaugat/geoJSON-Nepal/master/nepal-districts-new.geojson')
+    .then(function(res) { return res.json(); })
+    .then(function(data) { districtGeoJSON = data; districtLayer.addData(data); })
+    .catch(function(err) { console.log('Failed to load district GeoJSON:', err); });
+
+
+var baseMaps = { "Bing Hybrid": bingHybrid, "Google Hybrid": googleHybrid, "Google Satellite": googleSat, "Topo": topoMap, "OSM": osmMap };
+L.control.layers(baseMaps, { "Districts": districtLayer }, {collapsed: true, position: 'topright'}).addTo(map);
+
+// Custom zoom slider instead of default +/- buttons
+var zoomSlider = document.createElement('div');
+zoomSlider.className = 'zoom-slider-container';
+zoomSlider.innerHTML = '<button onclick="map.zoomIn()">+</button>' +
+    '<input type="range" id="zoom-slider" orient="vertical" min="' + (map.getMinZoom() || 1) + '" max="' + (map.getMaxZoom() || 19) + '" value="' + map.getZoom() + '" oninput="map.setZoom(parseInt(this.value))">' +
+    '<button onclick="map.zoomOut()">−</button>';
+document.getElementById('map-container').appendChild(zoomSlider);
+map.on('zoomend', function() {
+    document.getElementById('zoom-slider').value = map.getZoom();
+});
+
+var rect = L.rectangle([[0,0],[0,0]], {color: "#ff3300", weight: 2, fillOpacity: 0.3}).addTo(map);
+
+// ============ DMS PARSING ============
+function parseDMS(dmsStr) {
+    if (!dmsStr) return NaN;
+    var m = dmsStr.match(/(\d+)\s*[oO°]\s*(\d+)\s*['\']\s*([\d.]+)\s*[\""]?/);
+    if (m) { var v = parseFloat(m[1]) + parseFloat(m[2])/60 + parseFloat(m[3])/3600; return v > 0.5 ? v : NaN; }
+    var n = parseFloat(dmsStr);
+    return isNaN(n) ? NaN : n;
+}
+
+// ============ LAYER CONFIG ============
+var layerConfig = {
+    appsl_lt1: { color: '#e91e63', label: 'App Survey License < 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    appsl_gt1: { color: '#9c27b0', label: 'App Survey License > 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    sl_lt1:    { color: '#ff9800', label: 'Survey License < 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    sl_gt1:    { color: '#f44336', label: 'Survey License > 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    appgl:     { color: '#4caf50', label: 'App Generation License', layer: L.layerGroup(), loaded: false, visible: false },
+    gl_lt1:    { color: '#00bcd4', label: 'Generation License < 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    gl_gt1:    { color: '#3f51b5', label: 'Generation License > 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    pp_lt1:    { color: '#795548', label: 'Power Plants < 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    pp_gt1:    { color: '#607d8b', label: 'Power Plants > 1MW', layer: L.layerGroup(), loaded: false, visible: false },
+    gon_studied: { color: '#ff5722', label: 'GoN Studied Projects', layer: L.layerGroup(), loaded: false, visible: false },
+    gon_under_study: { color: '#8bc34a', label: 'GoN Under Study Projects', layer: L.layerGroup(), loaded: false, visible: false },
+    hydro:     { color: '#0288d1', label: 'Hydrological Stations', layer: L.layerGroup(), loaded: false, visible: false }
+};
+
+function createProjectData(rawData, categoryKey) {
+    var cfg = layerConfig[categoryKey];
+    if (cfg.loaded) return;
+    rawData.forEach(function(p) {
+        var lat1 = parseDMS(p.lat_min), lat2 = parseDMS(p.lat_max);
+        var lon1 = parseDMS(p.lon_min), lon2 = parseDMS(p.lon_max);
+        if (isNaN(lat1) && !isNaN(lat2)) lat1 = lat2;
+        if (isNaN(lat2) && !isNaN(lat1)) lat2 = lat1;
+        if (isNaN(lon1) && !isNaN(lon2)) lon1 = lon2;
+        if (isNaN(lon2) && !isNaN(lon1)) lon2 = lon1;
+        var lat = (lat1 + lat2) / 2, lon = (lon1 + lon2) / 2;
+        if (isNaN(lat) || isNaN(lon) || lat < 25 || lat > 31 || lon < 79 || lon > 89) return;
+        var popup = '<b>' + p.project + '</b>';
+        popup += '<br><b>Category:</b> ' + cfg.label;
+        popup += '<br><b>Capacity:</b> ' + p.capacity + ' MW';
+        popup += '<br><b>River:</b> ' + p.river;
+        if (p.promoter) popup += '<br><b>Promoter:</b> ' + p.promoter;
+        if (p.vdc) popup += '<br><b>VDC/District:</b> ' + p.vdc;
+        popup += '<br><b>Lat:</b> ' + lat.toFixed(4) + ', <b>Lon:</b> ' + lon.toFixed(4);
+        if (!isNaN(lat1) && !isNaN(lat2) && !isNaN(lon1) && !isNaN(lon2) && (lat1 !== lat2 || lon1 !== lon2)) {
+            cfg.layer.addLayer(L.rectangle([[Math.min(lat1,lat2), Math.min(lon1,lon2)], [Math.max(lat1,lat2), Math.max(lon1,lon2)]], {color: cfg.color, weight: 1.5, fillOpacity: 0.15, dashArray: '4'}).bindPopup(popup));
+        }
+        cfg.layer.addLayer(L.circleMarker([lat, lon], {radius: 5, fillColor: cfg.color, color: '#002147', weight: 1.5, fillOpacity: 0.85}).bindPopup(popup));
+    });
+    cfg.loaded = true;
+}
+
+function toggleLayer(key) {
+    var cfg = layerConfig[key];
+    var btn = document.getElementById('toggle_' + key);
+    if (!cfg.loaded) {
+        if (key === 'hydro') loadHydroStations();
+        else if (embeddedData[key]) createProjectData(embeddedData[key], key);
+    }
+    if (cfg.visible) {
+        map.removeLayer(cfg.layer);
+        cfg.visible = false;
+        btn.classList.remove('active');
+    } else {
+        cfg.layer.addTo(map);
+        cfg.visible = true;
+        btn.classList.add('active');
+    }
+}
+
+// ============ HYDROLOGICAL STATIONS ============
+var hydroStations = [
+{n:"Chamelia River at Karkale Gaon",lat:29.6700,lon:80.5500,stn:"120",elev:724,drain:1150},
+        {n:"Surnagad River at Patan near Baitadi",lat:29.4500,lon:80.5500,stn:"170",elev:1110,drain:188},
+        {n:"Tila Nala at Nagma",lat:29.3100,lon:81.9100,stn:"220",elev:1935,drain:1870},
+        {n:"Sinja Khola at Diware",lat:29.3100,lon:81.9100,stn:"225",elev:1943,drain:824},
+        {n:"Karnali River at Asara Ghat",lat:28.9500,lon:81.4400,stn:"240",elev:629,drain:19260},
+        {n:"Karnali River at Benighat",lat:28.9500,lon:81.1200,stn:"250",elev:320,drain:21240},
+        {n:"Seti River at Banga Near Bel Gaon",lat:28.9500,lon:81.1300,stn:"260",elev:328,drain:7460},
+        {n:"Thuli Gad at khanayatal Near Bel Gaon",lat:28.9400,lon:80.9700,stn:"262",elev:314,drain:896},
+        {n:"Thulo Bheri River at Rimna",lat:28.7000,lon:82.2900,stn:"265",elev:550,drain:6720},
+        {n:"Beri River at Jamu",lat:28.7600,lon:81.3400,stn:"270",elev:246,drain:12290},
+        {n:"Karnali River at Chisa Pani",lat:28.6300,lon:81.2900,stn:"280",elev:191,drain:42890},
+        {n:"Babai River at Bargadha",lat:28.4200,lon:81.3700,stn:"290",elev:192,drain:3000},
+        {n:"Meri Khola at Naya Gaon",lat:28.0600,lon:82.8000,stn:"330",elev:536,drain:1980},
+        {n:"Jhimruk Khola at Tigra Gaon",lat:28.0400,lon:82.8300,stn:"339.5",elev:762,drain:683},
+        {n:"Jhimruk Khola at Kalimati Ghat",lat:28.0400,lon:82.8700,stn:"340",elev:692,drain:693},
+        {n:"Rapti River at Bagasoti Gaon",lat:27.8900,lon:82.8400,stn:"350",elev:381,drain:3380},
+        {n:"Rapti River at Jalkundi",lat:27.9500,lon:82.2300,stn:"360",elev:218,drain:5150},
+        {n:"Tinau Khola at Butwal",lat:27.7000,lon:83.4500,stn:"390",elev:184,drain:554},
+        {n:"Bhanganga River at Bangachia",lat:27.8200,lon:83.1100,stn:"395",elev:571,drain:347},
+        {n:"Myagdi Khola at Mangla Ghat",lat:28.3600,lon:83.5200,stn:"404.7",elev:914,drain:1112},
+        {n:"Kali Gandaki at Seti Beni",lat:28.0100,lon:83.5900,stn:"410",elev:546,drain:6630},
+        {n:"Andhi Kola at Dumrichaur",lat:27.9600,lon:83.5800,stn:"415",elev:543,drain:476},
+        {n:"Badigad Khola at Rudrabeni",lat:27.9600,lon:83.4700,stn:"417",elev:731,drain:1990},
+        {n:"Kali Gandaki at Kota Gaon",lat:27.7500,lon:84.3400,stn:"420",elev:198,drain:11400},
+        {n:"Mardi Kola at Lahachok",lat:28.3083,lon:83.9250,stn:"428",elev:915,drain:160},
+        {n:"Seti River at Phoolbari",lat:28.2200,lon:84.0000,stn:"430",elev:830,drain:582},
+        {n:"Madi Khola at Shisa Ghat",lat:28.1000,lon:84.2300,stn:"438",elev:457,drain:858},
+        {n:"Khudi Khola at Khudi Bazar",lat:28.2875,lon:84.3625,stn:"439.29",elev:990,drain:151},
+        {n:"Marsyangdi River at Bimal Nagar",lat:27.9500,lon:84.4300,stn:"439.7",elev:354,drain:3774},
+        {n:"Marsyangdi River at Gopling Ghat",lat:27.9300,lon:84.5000,stn:"439.8",elev:320,drain:3850},
+        {n:"Chepe Khola at Garam Besi",lat:28.0500,lon:84.4800,stn:"440",elev:442,drain:308},
+        {n:"Burhi Gandaki at Aru Ghat",lat:28.0400,lon:84.8100,stn:"445",elev:485,drain:4270},
+        {n:"Phalandu Khola at Betrawati",lat:27.9600,lon:85.1900,stn:"446.79",elev:630,drain:162},
+        {n:"Trisuli River at Betrawati",lat:27.9600,lon:85.1800,stn:"447",elev:600,drain:4110},
+        {n:"Tadi Khola at Tadi Pool",lat:27.8600,lon:85.1300,stn:"448",elev:475,drain:653},
+        {n:"Narayani River at Narayan Ghat",lat:27.7000,lon:84.4300,stn:"450",elev:180,drain:31100},
+        {n:"Rapti River at Rajaiya",lat:27.4449,lon:84.9752,stn:"460",elev:332,drain:579},
+        {n:"Manahari River at Manahari",lat:27.5400,lon:84.8000,stn:"465",elev:305,drain:427},
+        {n:"Lothar Khola at Lothar",lat:27.5900,lon:84.7200,stn:"470",elev:336,drain:169},
+        {n:"Khageri Khola at Tikauli",lat:27.6200,lon:84.5000,stn:"475",elev:195,drain:118},
+        {n:"Kair Khola at Jurrpani",lat:27.6800,lon:84.5500,stn:"480",elev:241,drain:80},
+        {n:"Buri Rapti at Chitrasari",lat:27.6200,lon:84.4800,stn:"485",elev:189,drain:184},
+        {n:"Bagmati River at Sundarijal",lat:27.1100,lon:85.4500,stn:"505",elev:1600,drain:17},
+        {n:"Nagmati River at Sundarijal",lat:27.7700,lon:85.4400,stn:"507",elev:1660,drain:13},
+        {n:"Sailmati at Shyamdado",lat:27.7700,lon:85.4100,stn:"510",elev:1660,drain:3},
+        {n:"Bagamati River at Gaurighat",lat:27.7000,lon:85.3400,stn:"530",elev:1300,drain:68},
+        {n:"Bishnumati Khola at Bhudhanilkantha",lat:27.7800,lon:85.3600,stn:"536.2",elev:1454,drain:4},
+        {n:"Nakhu Khola at Tika Bhairab",lat:27.5700,lon:85.3000,stn:"540",elev:1400,drain:43},
+        {n:"Bagmati River at Chovar",lat:27.6500,lon:85.3000,stn:"550",elev:1280,drain:585},
+        {n:"Thado Khola at Darkot-Markhu",lat:27.6100,lon:85.1500,stn:"560",elev:1830,drain:14},
+        {n:"Kulekhani Khola at Lamichaur",lat:27.6000,lon:85.1600,stn:"565",elev:1514,drain:122},
+        {n:"Kulekhani Khola at Kulekhani",lat:27.5900,lon:85.1600,stn:"570",elev:1480,drain:126},
+        {n:"Bagmati River at Pandhera Dovan",lat:27.1100,lon:85.4800,stn:"589",elev:180,drain:2700},
+        {n:"Bagamati River at Karmaiya",lat:27.1100,lon:85.4800,stn:"590",elev:177,drain:2720},
+        {n:"Arun River at Uwa Gaon",lat:27.6000,lon:87.3300,stn:"600.09",elev:1294,drain:26750},
+        {n:"Sabhaya Khola at Tumlintar",lat:27.3000,lon:87.2200,stn:"602",elev:305,drain:375},
+        {n:"Arun River at Turkeghat",lat:27.3200,lon:87.1900,stn:"604.5",elev:414,drain:28200},
+        {n:"Arun River at Simle",lat:26.9300,lon:87.1600,stn:"606",elev:152,drain:30380},
+        {n:"Bhote Koshi at Barabise",lat:27.7900,lon:85.8800,stn:"610",elev:840,drain:2410},
+        {n:"Balaphi Khola at Jalire",lat:27.8000,lon:85.7600,stn:"620",elev:793,drain:629},
+        {n:"Melamchi Khola at Helambu",lat:28.0400,lon:85.5200,stn:"627.5",elev:2134,drain:84},
+        {n:"Sun Koshi at Pachaur Ghat",lat:27.5500,lon:85.7500,stn:"630",elev:589,drain:4920},
+        {n:"Roshi Khola at Panauti",lat:27.5700,lon:85.5100,stn:"640",elev:1480,drain:87},
+        {n:"Tama Koshi at Busti",lat:27.6200,lon:86.0800,stn:"647",elev:849,drain:2753},
+        {n:"Khimti Khola at Rasnalu Village",lat:27.5700,lon:86.1900,stn:"650",elev:1520,drain:313},
+        {n:"Sun Koshi at Khurkot",lat:27.3200,lon:86.0000,stn:"652",elev:455,drain:10000},
+        {n:"Likhu Khola at Sangutar",lat:27.3400,lon:86.2200,stn:"660",elev:543,drain:823},
+        {n:"Taktor Khola at Beni",lat:27.5300,lon:86.5500,stn:"668.4",elev:2350,drain:87},
+        {n:"Dhudh Koshi at Rabuwa Bazar",lat:27.2700,lon:86.6600,stn:"670",elev:460,drain:4100},
+        {n:"Sun Koshi at Hampuachuwar",lat:26.8700,lon:86.8100,stn:"680",elev:200,drain:17600},
+        {n:"Tamur Majhitar",lat:27.1500,lon:87.7000,stn:"684",elev:533,drain:4076},
+        {n:"Tamur River at Mulghat",lat:26.9300,lon:87.3300,stn:"690",elev:276,drain:5640},
+        {n:"Sapta Koshi at Chatara-Kothu",lat:26.8700,lon:87.1600,stn:"695",elev:140,drain:54100},
+        {n:"Mai Khola at Rajdwil",lat:26.8700,lon:87.9300,stn:"728",elev:609,drain:377},
+        {n:"Puwa Khola at Sajbote Ilam",lat:26.9200,lon:87.9100,stn:"730",elev:802,drain:107},
+        {n:"Kankai Mai River at Chepti",lat:26.7200,lon:87.8700,stn:"770",elev:140,drain:1150},
+        {n:"Kankai Mai Khola at Mainachuli",lat:26.6900,lon:87.8700,stn:"795",elev:125,drain:1148},
+        {n:"Hinwa Khola Pipletar",lat:27.2958,lon:87.2250,stn:"602.5",elev:0,drain:110},
+        {n:"Marsyagdi River Bhakundebesi",lat:28.2036,lon:84.4031,stn:"439.35",elev:0,drain:2999},
+        {n:"Naugraha Gad Harsing Bagar",lat:29.7019,lon:80.6072,stn:"115",elev:784,drain:203},
+        {n:"Seti River Gopaghat",lat:29.3000,lon:80.7750,stn:"259.2",elev:750,drain:4420},
+        {n:"Saili Gad Gautada",lat:29.3667,lon:80.8333,stn:"259.1",elev:770,drain:179},
+        {n:"Langur Khola Bajhang",lat:29.4978,lon:81.1319,stn:"251.6",elev:1158,drain:159},
+        {n:"Budhi Ganga Mangalsen",lat:29.1567,lon:81.2083,stn:"256.5",elev:506,drain:1576},
+        {n:"Kailash Khola Achham",lat:29.1636,lon:81.3189,stn:"253.9",elev:751,drain:196},
+        {n:"Humla Karnali Lalighat",lat:29.1500,lon:81.6000,stn:"215",elev:590,drain:7050},
+        {n:"Sarada Khola Daredhunga",lat:28.2994,lon:82.0250,stn:"286",elev:579,drain:816},
+        {n:"Kaligandaki Modi Khola",lat:28.2000,lon:83.7000,stn:"406",elev:667,drain:0},
+        {n:"Seti Gandaki Damauli",lat:27.9333,lon:84.2500,stn:"430.5",elev:305,drain:0},
+        {n:"Trisuli River Kali Khola",lat:27.8333,lon:84.5500,stn:"449.91",elev:250,drain:0},
+        {n:"Indrawati Dolalghat",lat:27.6389,lon:85.7083,stn:"629",elev:0,drain:1225},
+        {n:"Sunkoshi River Hampachuwar",lat:26.9208,lon:87.1458,stn:"681",elev:0,drain:0}
+];
+
+function loadHydroStations() {
+    var cfg = layerConfig.hydro;
+    if (cfg.loaded) return;
+    hydroStations.forEach(function(s) {
+        var popup = '<b>' + s.n + '</b><br>Station: ' + s.stn;
+        if (s.elev > 0) popup += '<br>Elev: ' + s.elev + ' m';
+        if (s.drain > 0) popup += '<br>Drain: ' + s.drain + ' km²';
+        cfg.layer.addLayer(L.circleMarker([s.lat, s.lon], {radius: 5, fillColor: '#0288d1', color: '#002147', weight: 1.5, fillOpacity: 0.85}).bindPopup(popup));
+    });
+    cfg.loaded = true;
+}
+
+// ============ EMBEDDED DATA ============
+function P(a,b,c,d,e,f,g,h,i){return{project:a,capacity:b,river:c,promoter:d,lat_min:e,lat_max:f,lon_min:g,lon_max:h,vdc:i}}
+var embeddedData = {
+appsl_lt1: [
+P("Upper Buku Khola Sana Jalavidyut","0.985","Olmu Khola","Likhu Pike Rural Municipality","27o 31' 06\"","27o 31' 51\"","86o 23' 53\"","86o 24' 46\"","Goli (Solukhumbu)"),
+P("Dhuskot Khola Hydropower","0.980","Dhuskot Khola","Jugal Rural Municipality","27o 59' 09\"","27o 59' 31\"","85o 47' 02\"","85o 47' 40\"","Golche (Sindhupalchok)"),
+P("Kusuwa Khola Small Hydropower","0.969","Kusuwa Khola","Panch Municipality","27o 22' 37\"","27o 23' 50\"","87o 17' 37\"","87o 19' 15\"","")
+],
+
+appsl_gt1: [
+P("Sunkoshi Marin Cascade Hydropower Project","24.800","Sunkoshi & Marin Khola","Kamalamai Power Private Limited","28o 14' 38\"","28o 16' 14\"","84o 49' 15\"","84o 52' 45\"",""),
+P("Ghunsa Khola Hydropower Project","155.820","Ghunsa Khola","RM Investment Co","27o 34' 00\"","27o 40' 00\"","87o 51' 08\"","87o 57' 08\"","Lelep,Tapethok (Taplejung)"),
+P("Budhi Gandaki Hydropower Project","1200.000","Budhi Gandaki","Budhigandaki Jalbidhyut Company Limited","27o 48' 30\"","28o 07' 30\"","84o 40' 30\"","84o 56' 00\"","Khari,Nalang,Sunaula Bazar,Kumpur,Sangkosh,Murali Bhanjyang,Salyantar,Salyankot,Aginchok (Dhading) Tandrang,Namjung,Darbhung,Borlang,Tanglichok,Aarupokhari (Gorkha)"),
+P("Leksuwa Khola PRoR Hydropower Project","4.700","Leksuwa","Leksuwa Energy Private Limited","27o 40' 01\"","27o 42' 00\"","87o 21' 40\"","87o 25' 58\"","Hatiya,Pawakhola (Sankhuwasabha)"),
+P("Lower Magic Karnali PROR HEP","92.000","Karnali","Kailash Power Private Limited","29o 19' 05\"","29o 23' 41\"","81o 41' 44\"","81o 46' 37\"","Sappata,Gotree (Bajura) Nanikot (Kalikot)"),
+P("Lower Seti (Bajhang) Hydropower Project","9.600","Seti Nadi","Surma Shakti Private Limited","29o 43' 32\"","29o 44' 50\"","81o 17' 42\"","81o 19' 22\"","Dhamena,Kanda (Bajhang)"),
+P("Super Manang Small Hydropower Project","8.000","Marsyangdi","G. And G. Infra Private Limited","28o 38' 23\"","28o 39' 48\"","84o 01' 37\"","84o 04' 40\"","Bhakra,Manang (Manang)"),
+P("Syangdi Khola Hydropower Project","4.900","Syangdi Khola","Samriddhi Khanadaha Hydropower Private Limited","28o 36' 21\"","28o 39' 00\"","84o 03' 30\"","84o 11' 30\"",""),
+P("Handak Khola Hydropower Project","4.860","Handak Khola","Star Engineering and Power Private Limited","27o 44' 14\"","27o 46' 35\"","87o 20' 45\"","87o 22' 50\"","Chepuwa,Hatiya (Sankhuwasabha)"),
+P("Baglung Kali Gandaki Hydropower Project","10.000","Kali Gandaki","Tara Energy Private Limited","28o 17' 00\"","28o 19' 42\"","83o 34' 50\"","83o 37' 10\"","Ratnechaur (Myagdi) Nagliwang,Dhairing (Parbat)"),
+P("Mugu Karnali Reregulating Dam Hydropower Project","271.500","Karnali","Vidhyut Utapadan Company Limited","29o 15' 45\"","29o 23' 43\"","81o 39' 14\"","81o 57' 13\"",""),
+P("Tallo Sepli Khola Hydropower Project","5.000","Sepli Khola","Dhaulagiri Energy Consult Private Limited","27o 21' 30\"","27o 23' 00\"","86o 26' 00\"","86o 26' 38\"",""),
+P("Rumchet Khola Hydropower Project","3.800","Rumchet Khola","Devesh Power Company Private Limited","28o 14' 00\"","28o 15' 50\"","84o 53' 30\"","84o 55' 15\"",""),
+P("Super Nilgiri Khola PRoR Hydropower Project","32.000","Nilgiri","Sarvashree Equity & Investment Private Limited","28o 35' 41\"","28o 36' 43\"","83o 42' 37\"","83o 45' 17\"","Narchyang (Myagdi)"),
+P("Syano & Panthe Khola Hydropower Project","5.000","Syano Khola, Panthe Khola","Sakshyam Syano Hydropower Private Limited","28o 33' 15\"","28o 34' 00\"","83o 29' 00\"","83o 30' 15\"","Kuinemangale (Myagdi)"),
+P("Bheri 4 Storage Hydropower Project","278.920","Bheri, Chhera","S.R.L. Energy Private Limited","28o 33' 30\"","28o 43' 15\"","81o 59' 30\"","82o 15' 00\"",""),
+P("Golden Arun PRoR Hydroelectric Project","37.300","Arun Nadi","Golden Arun Hydropower Private Limited","27o 25' 46\"","27o 28' 46\"","87o 07' 30\"","87o 09' 48\"","Kulunga (Bhojpur) Sitalpati,Mangtewa (Sankhuwasabha)"),
+P("Chaulani Hydropower Project","4.800","Chameliya","West Star Hydropower Company Private Limited","29o 49' 36\"","29o 51' 16\"","80o 53' 00\"","80o 54' 10\"","Khandeswori,Ghusa (Darchula)"),
+P("Chameliya Khola Hydroelectric Project","23.500","Chameliya Khola","Ugratara Energy Private Limited","29o 49' 24\"","29o 51' 21\"","80o 52' 50\"","80o 54' 10\"","Ghusa,Khandeswori (Darchula)"),
+P("Tallo Tamor Hydropower Project","79.000","Tamor","Panas Hydropower Private Limited","27o 15' 30\"","27o 20' 00\"","87o 39' 00\"","87o 42' 00\"",""),
+P("Rolwaling Khola A Hydropower Project","9.530","Rolwaling khola","M.B.K. Hydro Energy Private Limited","27o 53' 05\"","27o 54' 17\"","86o 15' 35\"","86o 16' 00\"","Gauri Sankar,Lamabagar (Dolakha)"),
+P("Super Loti Karnali Hydropower Project","4.960","Loti Karnali","Numbur Dudhkunda Hydropower Pvt.Ltd.","29o 49' 35\"","29o 51' 38\"","82o 11' 22\"","82o 14' 18\"",""),
+P("Super Loti Karnali Hydropower Project","4.960","Loti Karnali","Numbur Dudhkunda Hydropower Pvt.Ltd.","29o 49' 35\"","29o 51' 38\"","82o 11' 22\"","82o 14' 18\"",""),
+P("Tallo Richet Khola Hydropower Project","2.800","Richet","Power Bank Private Limited","28o 10' 00\"","28o 10' 42\"","84o 53' 16\"","84o 54' 57\"","Kashigaun,Manbu (Gorkha)"),
+P("Middle Rolwaling Hydroelectric Project","21.485","Rolwaling khola","Reliant Energy Private Limited","27o 53' 05\"","27o 54' 00\"","86o 15' 27\"","86o 16' 00\"","Gauri Sankar,Lamabagar (Dolakha)"),
+P("Kauley Khola Hydropower Project","6.080","Kauley Khola","Prabhu Hydro Development Fund Private Limited","27o 51' 50\"","27o 53' 55\"","85o 50' 50\"","85o 53' 00\"","Listi,Marbin (Sindhupalchok)"),
+P("Indrawati Khola Hydropower Project","9.325","Indrawati Khola","Prabhu Jalabiddhut Bikash (P) Ltd.","27o 55' 30\"","27o 57' 12\"","85o 37' 32\"","85o 39' 05\"","Baruwa,Thampal Dhap,Thanpalkot,Bhotang (Sindhupalchok)"),
+P("Super Sanibheri Hydropower Project","4.950","Sani Bheri","Ajambari Hydropower Private Limited","28o 37' 40\"","28o 39' 30\"","82o 42' 30\"","82o 45' 15\"","Jang,Rangsi (Rukum)"),
+P("Tallo Pelma Khola & Uttar Ganga Nadi Hydropower Project","14.450","Pelma Khola & Uttar Ganga","Ganga Energy Private Limited","28o 29' 30\"","28o 37' 40\"","82o 42' 30\"","82o 44' 53\"","Morawang,Kankri,Rangsi,Mahat (Rukum)"),
+P("Lidin Khola Hydropower Project","4.125","Lidin Khola","Prabhu Jalabiddhut Bikash (P) Ltd.","27o 20' 05\"","27o 22' 23\"","86o 46' 15\"","86o 47' 40\"","Rakha Bangdel,Sapteswor,Ainselu Kharka (Khotang)"),
+P("Rok Khola Hydropower Project","3.145","Rok Khola","Prabhu Jalabiddhut Bikash (P) Ltd.","27o 27' 58\"","27o 29' 20\"","86o 47' 42\"","86o 49' 16\"","Sautang,Gudel (Solukhumbu)"),
+P("Salli Khola Hydropower Project","22.900","Salli Khola","Solar Ventures Pvt. Ltd","30o 02' 21\"","30o 04' 58\"","81o 38' 49\"","81o 41' 42\"","Khagalgaun (Humla)"),
+P("Siwa Khola Hydropower Project","4.500","Siwa Khola","Best Hydropower Company Private Limited","27o 23' 36\"","27o 24' 37\"","87o 55' 00\"","87o 57' 05\"","Khewang,Surunkhim (Taplejung)"),
+P("Yanwa Khola Hydropower Project","4.980","Yanwa Khola","Subas Pradhan","27o 29' 22\"","27o 30' 29\"","87o 33' 59\"","87o 34' 59\"","Nalbu,Papung (Taplejung)"),
+P("Koluwa Khola Hydro power Project","4.600","Koluwa Khola","Wonders Energy System Private Limited","27o 32' 30\"","27o 33' 43\"","87o 03' 59\"","87o 04' 34\"","Tamfok (Sankhuwasabha)"),
+P("Yalakot Khola Hydropower Project","10.000","Yalakot Khola","Hydro Hills Private Limited","28o 50' 50\"","28o 52' 24\"","82o 59' 46\"","83o 00' 45\"","Lawan,Sahartara (Dolpa)"),
+P("Tom-Dogar Hydropower Project","107.000","Tom Dogar Khola","Power Bank Private Limited","28o 32' 04\"","28o 35' 00\"","84o 47' 33\"","84o 49' 56\"","Prok (Gorkha)"),
+P("Mathillo Budhiganga- 1 Hydropower Project","9.600","Budhi Ganga","Prabhu Holdings and Hydro Development Company Ltd","29o 32' 37\"","29o 34' 24\"","81o 26' 35\"","81o 28' 30\"","Jugada,Manakot,Dahakot (Bajura)"),
+P("Mathillo Budhiganga- 2 Hydropower Project","23.000","Budhi Ganga","Hydro Holdings Limited","29o 28' 31\"","29o 32' 37\"","81o 26' 00\"","81o 28' 28\"","Manakot,Dahakot,Budhiganga,Jugada,Martadi (Bajura)"),
+P("Hugdi Khola Hydropower Project","3.200","Hugdi","Baraha Hydropower Private Limited","28o 03' 16\"","28o 05' 00\"","83o 20' 55\"","83o 23' 17\"","Juniya,Rupakot,Turang (Gulmi)"),
+P("Raha Gad Hydropower Project","9.260","Raha Gad","Prabhu Jalabiddhut Bikash (P) Ltd.","29o 09' 37\"","29o 12' 02\"","81o 32' 30\"","81o 34' 10\"","Kotbada,Kumalgaun,Rupsa (Kalikot)"),
+P("Kodar Gad Hydropower Project","6.690","Kodar Gad","Prabhu Holdings and Hydro Development Company Ltd","29o 23' 20\"","29o 25' 20\"","81o 25' 35\"","81o 28' 12\"","Martadi,Jugada,Budhiganga (Bajura)"),
+P("Tamor - Nawa Pumped Storage Hydropower Project","99.000","Tamor, Nawa","Nepa Petroleum Trade Links Private Limited","26o 56' 30\"","27o 01' 24\"","87o 26' 30\"","87o 32' 55\"",""),
+P("Suligad Peaking Hydropower Project","5.000","Suli Gad","Samriddhi Nilgiri Bijuli Udhyog Pvt. Ltd","28o 58' 15\"","29o 02' 26\"","82o 52' 25\"","82o 55' 00\"","Dunai,Jufal,Raha,Majhfal,Sunhoo,Tripurakot,Pahada,Likhu,Lawan (Dolpa)"),
+P("Jantada Khola Hydropower Project","4.100","Jantada","Hydro Holdings Limited","29o 12' 02\"","29o 13' 47\"","81o 31' 45\"","81o 33' 20\"","Kumalgaun,Kotbada,Rupsa,Lalutantikot (Kalikot)"),
+P("Sani Bheri Rimna Peaking Hydroelectric Project","64.000","Sani Bheri","J.V. Power Private Limited","28o 38' 11\"","28o 42' 30\"","82o 15' 31\"","82o 26' 08\"","Garayala,Duli,Jhula,Chhiwang,Simli,Arma,Bijeswori,Kotjahari,Purtim Kanda,Kholagaun,Ghetma (Rukum)"),
+P("Marsyu Hydropower Project","8.087","Marsyu, Pau","Himjal Hydropower Private Limited","28o 16' 15\"","28o 17' 27\"","84o 42' 15\"","84o 44' 03\"","Warpak,Ghyalchok (Gorkha)"),
+P("Madhya Budhiganga Hydropower Project","14.440","Budhi Ganga","Independent Power Company (Nepal) P. Ltd.","29o 18' 35\"","29o 20' 27\"","81o 17' 20\"","81o 19' 17\"","Bindhyawasini (Achham) Kailashmandau,Chhatara,Tolodewal,Barhabise,Bramhatola,Kuldeumadau (Bajura)"),
+P("Madhya Indrawati Hydropower Project","6.650","Indrawati","Prabhu Steels And Hydro Investment Company Limited","27o 54' 35\"","27o 55' 30\"","85o 37' 15\"","85o 38' 55\"","Baruwa,Banskharka,Thampal Dhap (Sindhupalchok)"),
+P("Dudhkoshi - 9 Hydroelectric Project","166.000","Dudh Koshi","Dudhkoshi Power Company Private Limited","27o 41' 56\"","27o 46' 30\"","86o 41' 58\"","86o 44' 00\"","Chaurikharka (Solukhumbu)"),
+P("Madhya Madi HydroelectricProject","9.500","Madi","Braja Energy and Developers Private Limited","28o 21' 40\"","28o 22' 31\"","84o 06' 05\"","84o 07' 50\"","Namarjung,Parche (Kaski)"),
+P("Sadhu Khola Hydroelectric Project","8.500","Sadhu Khola","Shuvankit Hydropower Private Limited","28o 25' 57\"","28o 26' 23\"","83o 58' 37\"","83o 59' 45\"","Machhapuchchhre (Kaski)"),
+P("Lower Myagdi Khola Hydropower Project","37.500","Myagdi Khola","Durga Laxmi Energy Private Limited","28o 22' 00\"","28o 24' 00\"","83o 25' 45\"","83o 30' 00\"","Arman,Baranja,Pulachaur,Babiyachaur (Myagdi)"),
+P("Take Khola Hydro Electric Project","24.620","Take Khola","Subharambha Energy Pvt. Ltd","29o 51' 08\"","29o 54' 50\"","82o 13' 35\"","82o 18' 30\"","Mimi,Melchham (Humla)"),
+P("Bhurundi Khola Cascade Hydroelectric Project","5.000","Bhurundi Khola","Aarati Hydropower Private Limited","28o 18' 30\"","28o 19' 37\"","83o 45' 00\"","83o 46' 35\"","Dangsing (Kaski)"),
+P("Big Bagar Khola Hydropower Project","4.600","Bagar Khola","Robinhood Power Private Limited","28o 29' 30\"","28o 30' 54\"","83o 32' 06\"","83o 33' 18\"","Chimkhola,Kuinemangale (Myagdi)"),
+P("Mid Trishuli Hydropower Project","84.100","Trishuli","Mayur Energy Development Group Private Limited","27o 47' 21\"","27o 49' 25\"","84o 47' 13\"","84o 57' 58\"","Baireni,Benighat,Gajuri,Pida,Kalleri,Kumpur,Salang (Dhading)"),
+P("Upper Humla Karnali Hydropower Project","40.850","Humla Karnali","Shwet Pushpa Urja Pvt. Ltd","30o 06' 06\"","30o 07' 17\"","81o 30' 00\"","81o 33' 35\"","Muchu,Khagalgaun,Hepka,Limi (Humla)"),
+P("Tamakoshi 6 Khola Hydropower Project","21.550","Tamakoshi","Ecostream Power Company Private Limited","27o 28' 00\"","27o 29' 34\"","86o 06' 00\"","86o 07' 30\"","Sahure (Dolakha) Pharpu,Phulasi (Ramechhap)"),
+P("Nupche Khola PRoR Hydropower Project","9.800","Nupche Khola","Numbur Nupche Hydropower Private Limited","27o 43' 38\"","27o 46' 10\"","86o 26' 49\"","86o 28' 40\"","Gumdel (Ramechhap)"),
+P("Suligad Khola Hydropower Project","9.800","Suligad","Mayahold Energy Pvt. Ltd.","28o 58' 15\"","29o 02' 26\"","82o 52' 25\"","82o 55' 00\"","Dunai,Phoksundo (Dolpa)"),
+P("Ghustung Khola Hydroelectric Project","4.900","Ghustung Khola","J.V. Power Private Limited","28o 37' 00\"","28o 39' 30\"","82o 01' 00\"","82o 56' 50\"","Ranmamekot,Hukam (Rukum)"),
+P("Middle Loti Karnali Hydropower Project","15.000","Loti Karnali Nadi","Tara Engineering Services Pvt. Ltd.","29o 49' 06\"","29o 49' 36\"","82o 05' 32\"","82o 06' 21\"","Melchham (Humla)"),
+P("Yangri Khola Hydropower Project","9.850","Yangri Khola","Pristine Energy Private Limited","27o 59' 25\"","28o 01' 25\"","85o 35' 49\"","85o 38' 07\"","Bhotang,Baruwa (Sindhupalchok)"),
+P("Kinja 1 Hydroelectric Project","3.500","Kinja Khola","Likhu P.K. Energy Power Private Limited","27o 34' 00\"","27o 35' 25\"","86o 24' 52\"","86o 25' 54\"","Bhakanje,Chaulakharka(Waula),Gudel (Solukhumbu)"),
+P("Trishuli - A PRoR Hydropower Project","75.000","Trishuli Nadi","Anup Aacharya","27o 47' 30\"","27o 50' 00\"","84o 40' 10\"","84o 47' 15\"","Benighat,Jogimara,Salang (Dhading) Ghyalchok,Bhumlichok (Gorkha)"),
+P("Dudh Khola 1 Hydropower Project","7.500","Dudh Khola","Nilganga Hydropower Company Limited","28o 35' 31\"","28o 35' 48\"","84o 25' 00\"","84o 25' 40\"","Thoche (Manang)"),
+P("Lower Bajhang Seti Hydropower Project","4.500","Seti Khola","Subha Shree Hydropower Pvt. Ltd","29o 44' 05\"","29o 44' 50\"","81o 17' 06\"","81o 18' 45\"","Melbisauni,Dantola,Dhamena,Sunikot (Bajhang)"),
+P("Muwa Khola Hydropower Project","4.890","Muwa Khola","Sherpa Energy Private Limited","27o 09' 50\"","27o 10' 50\"","87o 53' 40\"","87o 55' 00\"","Prangbung,Sidin (Panchthar)"),
+P("Tamakoshi - 1 Hydropower Project","75.920","Tamakoshi","Luminous Energy Solution Private Limited","27o 25' 00\"","27o 29' 34\"","86o 05' 00\"","86o 07' 10\"","Sahure (Dolakha) Gailu,Kathjor,Naga Daha,Khimti,Phulasi,Tilpung (Ramechhap)"),
+P("Trishuli Kamana Hydroelectric Project","80.800","Trishuli","Mayur Energy Development Group Private Limited","27o 51' 12\"","27o 52' 56\"","84o 33' 52\"","84o 38' 12\"","Darechauk,Chandi Bhanjyang (Chitawan) Makaising,Taklung,Manakamana (Gorkha)"),
+P("Dobhan Khola Hydropower Project","4.200","Dobhan Khola","Prabhu Steels And Hydro Investment Company Limited","27o 27' 10\"","27o 28' 06\"","86o 45' 48\"","86o 46' 57\"","Sautang,Lokhim,Mabe(Pawai) (Solukhumbu)"),
+P("Syar Khola Hydroelectric Project","21.000","Syar","Road Nepal Private Limited","28o 28' 40\"","28o 31' 14\"","85o 02' 50\"","85o 05' 38\"","Chhaikampar (Gorkha)"),
+P("Babai Nadi Hydroelectric Project","50.000","babai river","Karnali Hydro Private Limited","27o 57' 57\"","28o 02' 15\"","82o 11' 37\"","82o 18' 20\"","Satbariya,Phulbari (Dang)"),
+P("Middle ghatganga Hydropower Project","4.600","Ghatganga Khola","Nicolas Energy Pvt. Ltd","29o 43' 05\"","29o 43' 30\"","81o 20' 15\"","81o 20' 28\"","Kanda (Bajhang)"),
+P("Upper Nisi Khola Hydropower Project","9.400","Nisi Khola","Orion Energy Private Limited","28o 23' 05\"","28o 25' 45\"","82o 58' 00\"","83o 01' 45\"","Nisi (Baglung)"),
+P("Chhera Khola Hydropower Project","14.900","Chhera Khola","Anam Energy Pvt. Ltd","28o 38' 49\"","28o 43' 21\"","81o 59' 38\"","82o 02' 26\"","Ragda (Jajarkot)"),
+P("Jairi Khola Hydropower Project","4.770","Jairi Khola","Nova Power Company Pvt. Ltd","28o 53' 34\"","28o 55' 34\"","82o 53' 32\"","82o 55' 32\"","Dunai (Dolpa)"),
+P("Middle Nyadi Hydropower Project","4.000","Nyadi","Taleju Power Private Limited","28o 23' 56\"","28o 24' 41\"","84o 29' 50\"","84o 30' 35\"","Bahundada,Bhulbhule (Lamjung)"),
+P("Juddi Khola Hydropoer Project","4.600","Juddi Khola","Bi. Pra. Bi, Energy Pvt. Ltd.","29o 24' 18\"","29o 25' 30\"","81o 39' 30\"","81o 41' 06\"","Pandusain (Bajura)"),
+P("Saeli-Gaad Hydropower Project","8.700","Saeli Gaad","Snow Hills Pvt.Ltd.","29o 21' 55\"","29o 23' 15\"","80o 57' 55\"","81o 01' 07\"","Sanagau (Doti)"),
+P("Lother Khola Hydropower Project","4.120","Lothar","Suryadarshan Hydropower Private Limited","27o 35' 18\"","27o 37' 49\"","84o 43' 46\"","84o 44' 21\"","Pipale,Lothar (Chitawan)"),
+P("Hepka Khola Hydropower Project","6.440","Hepka khola","Jalpower Hydro Pvt. Ltd.","30o 00' 00\"","30o 03' 57\"","81o 47' 25\"","81o 52' 00\"","Simikot (Humla)"),
+P("Sisuwa Khola - A Hydroelectric Project","9.800","Sisuwa, newa, danguwa","Matribhumi Hydropower Development Company Pvt. Ltd","27o 28' 00\"","27o 30' 01\"","87o 01' 13\"","87o 02' 15\"","Bala,Sisuwakhola (Sankhuwasabha)"),
+P("Super Budhigandaki Hydropower Project","24.500","Budhi Gandaki","H. And H. Hydropower Private Limited","28o 34' 37\"","28o 36' 16\"","84o 38' 00\"","84o 41' 16\"","Lho,Samagaun (Gorkha)"),
+P("Lower Saeli-Gaad Hydropower Project","6.700","Saeli Gaad","Aarambha Urja Pvt. Ltd","29o 21' 10\"","29o 22' 30\"","80o 54' 49\"","80o 57' 55\"","Chagara Chautara (Doti)"),
+P("Thuliganga Hydropower Project","4.600","Thuliganga","K.P.C. Energy Pvt. Ltd","29o 33' 50\"","29o 36' 08\"","81o 28' 30\"","81o 30' 25\"","Dogadi (Bajura)"),
+P("Upper Seti - 1 Cascade Hydropower Project","4.990","Seti","Hydro Energy Solution Private Limited","28o 15' 05\"","28o 16' 38\"","83o 57' 00\"","83o 58' 30\"","Hemaja,Lamachaur,Pokhara N.P. (Kaski)"),
+P("Upper Sisuwa Khola Hydroelectric Project","4.770","Sisuwa","Matsya Tatha Urja Company Private Limited","27o 30' 01\"","27o 31' 00\"","86o 59' 57\"","87o 01' 49\"","Bala,Sisuwakhola (Sankhuwasabha)"),
+P("Dar Khola Hydropower Project","4.972","Dar Khola","Panchakoshi Jalbidhyut Co","28o 55' 23\"","28o 57' 00\"","82o 25' 21\"","82o 26' 26\"","Paink (Jajarkot)"),
+P("Trishuli Khola Hydropower Project","10.450","Trishuli","Dynamic Power Private Limited","28o 05' 50\"","28o 07' 41\"","85o 17' 58\"","85o 19' 20\"","Syafru,Dhunche (Rasuwa)"),
+P("Upper Bhairabkunda Khola Hydroelectric Project","4.170","Bhairab Kunda Khola","Bright Power Company Private Limited","27o 56' 18\"","27o 57' 13\"","85o 54' 52\"","85o 55' 53\"","Tatopani (Sindhupalchok)"),
+P("Lower Isuwa Khola Hydropower Project","4.900","Isuwa Khola","Ipsuwa Energy Private Limited","27o 33' 02\"","27o 34' 05\"","87o 14' 35\"","87o 15' 33\"","Num,Makalu (Sankhuwasabha)"),
+P("Shobha Khola Hydropower Project","9.400","Shova Khola","Energy hub pvt. ltd","29o 31' 30\"","29o 33' 25\"","82o 13' 15\"","82o 14' 45\"","Karkibada (Mugu)"),
+P("Super Bichchhya Khola Hydropower Project","7.100","Bichchhya Khola","Kamana Energy Private Limited","29o 41' 20\"","29o 43' 15\"","81o 35' 40\"","81o 37' 51\"","Bichhiya (Bajura)"),
+P("Lambu Khola Hydropower Project","9.000","Lambu","Energy Hub Private Limited","27o 03' 37\"","27o 05' 25\"","84o 33' 35\"","87o 30' 48\"",""),
+P("Nwagad Hydropower Project","9.680","Nwagad","Latinath Power Company ltd.","29o 43' 49\"","29o 45' 05\"","80o 47' 03\"","80o 49' 40\"","Dethala (Darchula)"),
+P("Rauli Khola huydropower Project","4.800","Rauli River","Binaya Sharma","29o 43' 18\"","29o 44' 46\"","82o 03' 20\"","82o 04' 20\"","Shree Nagar (Humla) Gumtha (Mugu)"),
+P("Nuwa Tatha Sipchuwa Khola Hydropower Project","4.540","Nuwa, sipchuwa","Pathibhara Devi Energy Private Limited","27o 29' 05\"","27o 30' 50\"","87o 42' 10\"","87o 44' 09\"","Ekhabu (Taplejung)"),
+P("Obregad hydropower Project","9.000","Obregad Khola","Western Energy Ventures Pvt. Ltd","29o 17' 43\"","29o 18' 36\"","82o 17' 13\"","82o 20' 15\"","Chandan Nath (Jumla)"),
+P("Upper Luja Khola Hydropower Project","9.800","Luja Khola","Lumding Power Private Limited","27o 41' 25\"","27o 42' 23\"","86o 40' 00\"","86o 40' 39\"","Chaulakharka(Waula),Takasindu (Solukhumbu)"),
+P("Jethi Seti hydropower Project","39.500","Seti","Salasar Hydropower Pvt. Ltd.","29o 51' 20\"","29o 52' 30\"","81o 10' 12\"","81o 11' 42\"","Bhatekhola (Bajhang)"),
+P("Seula Khola Hydroelectric Project","4.600","Seula Khola","Group Three Sixty Private Limited","28o 23' 59\"","28o 26' 00\"","83o 12' 35\"","83o 14' 35\"","Taman,Khukhani,Bungadovan (Baglung)"),
+P("Galchhi Trishuli Hydropower Project","36.940","Trishuli Khola","Kamana Energy Private Limited","27o 47' 45\"","27o 49' 30\"","84o 56' 15\"","85o 00' 00\"","Baireni,Pida,Kalleri (Dhading)"),
+P("Limi Nadi Hydropower Project","4.900","Limi Khola","Khagndra Neupane","30o 11' 29\"","30o 13' 28\"","81o 26' 46\"","81o 31' 08\"",""),
+P("Golden Trishuli Hydroelectric Project","10.000","Trishuli Nadi","Karnali Hydro Private Limited","27o 44' 20\"","27o 47' 40\"","84o 24' 22\"","84o 28' 42\"","Gaidakot (Nawalparasi) Devghat (Tanahu)"),
+P("Kuntun Khola PRoR Hydroelectric Project","2.300","Kuntun Khola","Happy Power Private Limited","27o 57' 36\"","27o 58' 55\"","85o 24' 00\"","85o 24' 45\"","Dhyangphedi,Rautbesi,Shikharbesi (Nuwakot)"),
+P("Kaku Khola Hydropower Project","4.900","Kaku Khola","Muhan Hydropower Private Limited","27o 29' 00\"","27o 29' 45\"","86o 39' 20\"","86o 40' 58\"","Kaku (Solukhumbu)"),
+P("Musi Khola Hydropower Project","24.820","Musi Khola","Ultima Energy Pvt. Ltd","28o 51' 19\"","28o 52' 57\"","83o 05' 53\"","83o 07' 43\"","Kaigaun (Dolpa)"),
+P("Ghatchaur Khola Hydropower Project Pvt. Ltd.","4.400","Chatchaur Khola","Kanchan Energy Pvt.Ltd","29o 03' 12\"","29o 04' 02\"","82o 29' 32\"","82o 30' 42\"","Kaigaun (Dolpa)"),
+P("Landan Khola Hydropower Project","4.970","Landan Khola","Nirveeka Energy Private Limited","28o 27' 35\"","28o 28' 12\"","85o 00' 40\"","85o 01' 25\"","Chhaikampar,Kerauja (Gorkha)"),
+P("Middle Jagdulla Hydropower Project","20.000","Jagdulla","Triveni Energy Private Limited","29o 03' 16\"","29o 04' 25\"","82o 29' 00\"","82o 33' 21\"","Dunai (Dolpa)"),
+P("Tallo Bhuji Khola Small Hydropower Project","4.300","Bhuji Khola","First Phase Construction Private Limited","28o 20' 45\"","28o 21' 34\"","83o 07' 58\"","83o 10' 00\"","Adhikarichaur,Burtiwang (Baglung)"),
+P("Super Sankhuwa Hydroelectric Project","9.400","Sankhuwa Khola","Hydro Hills Private Limited","27o 33' 23\"","27o 34' 17\"","87o 00' 55\"","87o 01' 44\"","Bala,Tamfok (Sankhuwasabha)"),
+P("Upper Gulandi Khola Hydropower Project","1.800","Gulandi","E.G. Power Private Limited","28o 03' 59\"","28o 04' 44\"","83o 31' 34\"","83o 32' 31\"","Foksing,Purtighat,Khadagkot,Bhurmung (Gulmi)"),
+P("Sunkoshi - 1 Storage Hydropower Project","1357.000","Sunkoshi","Quntoum Hydropower Private Limited","27o 05' 02\"","27o 16' 33\"","86o 06' 37\"","86o 38' 04\"","Salle,Badahare (Khotang) Ubu,Thulachhap,Moli,Baksa (Okhaldhunga) Rampur (Ramechhap) Tribhuvan Ambote,Lampantar,Jinakhu (Sindhuli)"),
+P("Chhyubar Syong Hydropower Project","3.020","Chhupchun","Chhyubar Syong Energy Development Private Limited","28o 13' 03\"","28o 14' 01\"","85o 15' 43\"","85o 16' 59\"","Chilime (Rasuwa)"),
+P("Gadsera Gad hydropower Project","4.500","Gadsera Gad","Pashchimanchal Power Pvt. Ltd","29o 00' 38\"","29o 02' 30\"","80o 44' 00\"","80o 45' 00\"","Bhumirajmadau (Doti)"),
+P("Super Kasuwa Khola Hydropower Project","4.960","Kasuwa Khola","Makalu Urja Private Limited","27o 37' 27\"","27o 37' 59\"","82o 16' 00\"","87o 14' 44\"",""),
+P("Gobre Gad Khola Hydropower Project","6.700","Gobre Gad Khola","Risheshower Pvt. Ltd","28o 37' 00\"","28o 39' 30\"","82o 01' 00\"","82o 56' 50\"","Dasera (Jajarkot)"),
+P("Sanla Khola Small Hydropower Project","8.350","Sanlo Khola","Tirupati Balaji Hydropower Private Limited","28o 20' 17\"","28o 20' 57\"","84o 54' 01\"","84o 55' 54\"","Kerauja,Sirdibas,Uiya (Gorkha)"),
+P("Satiya Khola Hydropower Project","4.300","Satiya Khola","Apex Hydro and Investment Pvt. Ltd.","28o 48' 13\"","28o 50' 35\"","82o 00' 55\"","82o 02' 00\"","Dajaru (Jajarkot)"),
+P("Koluwa Khola HydroElectric Project","4.740","Koluwa Khola","Happy Power Private Limited","27o 32' 35\"","27o 33' 44\"","87o 03' 59\"","87o 04' 34\"","Tamfok (Sankhuwasabha)"),
+P("Dharapokhari Hepka Hydropower Project","9.400","Hepka khola","Amritdhara Urja Pvt. Ltd","29o 59' 50\"","30o 00' 58\"","81o 46' 05\"","81o 46' 49\"","Gothi (Humla)"),
+P("Medokchheje Khola Hydropower Project","8.390","Medok Cheje","Energy Hub Private Limited","27o 45' 20\"","27o 45' 54\"","87o 32' 56\"","87o 34' 50\"","Chepuwa (Sankhuwasabha)"),
+P("Super Taman Khola Hydropower Project","4.000","Taman","Dhorbaraha Energy Private Limited","28o 23' 12\"","28o 23' 59\"","83o 12' 25\"","83o 14' 38\"","Bungadovan,Khunga,Taman (Baglung)"),
+P("Upper Gad Khola Hydropower Project","9.500","Gad Khola","Alkapuri Hydropower Private Limited","28o 53' 30\"","28o 55' 08\"","81o 56' 35\"","81o 58' 39\"","Kotrang,Daha (Jajarkot)"),
+P("Super Gad Khola Hydropower Project","9.500","Gad Khola","Alkapuri Hydropower Private Limited","28o 55' 15\"","28o 57' 15\"","81o 58' 05\"","81o 59' 58\"","Daha (Jajarkot)"),
+P("Uppermost Hewa Khola Hydropower Project","4.900","Hewa Khola","Arpan Jalvidhyut Private Limited","27o 10' 38\"","27o 11' 52\"","87o 55' 27\"","87o 56' 57\"","Memeng,Prangbung (Panchthar)"),
+P("Sarpu Khola Hydropower Project","4.910","Sarpu Khola","Skanda Power Private Limited","28o 28' 23\"","28o 30' 20\"","85o 00' 14\"","85o 01' 03\"","Chunchet (Gorkha)"),
+P("Mid Nisi Hydropower Project","4.500","Nisi Khola","Apex Hydro and Investment Private Limited","28o 22' 40\"","28o 23' 36\"","83o 01' 54\"","83o 03' 30\"","Boharagaun,Nisi (Baglung)"),
+P("Rasuwa Khola Small Hydropower Project","3.650","Rasuwa Khola","East Construction & Engineering Consultancy Private Limited","26o 59' 26\"","27o 01' 02\"","86o 41' 13\"","86o 44' 54\"","Bhuttar,Laphagau,Pokhari (Udayapur)"),
+P("Sunkoshi - Bagar Hydropower Project","2.000","Sunkoshi","Latteshwori Power Company Private Limited","27o 45' 57\"","27o 46' 58\"","85o 57' 52\"","85o 58' 46\"","Choukati,Ghorthali (Sindhupalchok)"),
+P("Upper Neuri Gad Hydropower Project","9.600","Neuri Gad","Arpan Jalvidhyut Private Limited","29o 22' 19\"","29o 24' 45\"","82o 16' 00\"","82o 18' 45\"","Dillichaur (Jumla)"),
+P("Upper Neurigad Hydropower Project","4.600","Neuri Gad","White Horse Energy Private Limited","29o 22' 30\"","29o 24' 45\"","82o 13' 30\"","82o 19' 00\"","Buvramadichaur,Dillichaur,Patmara (Jumla)"),
+P("Toj Khola Hydropower Project","1.700","Toj Khola","Daksha Poudel Subhas","28o 19' 39\"","28o 20' 12\"","84o 26' 51\"","84o 27' 40\"","Bhulbhule,Bahundada (Lamjung)"),
+P("Super Neuri Gad Hydropower Project","9.400","Neuri Gad","Arpan Jalvidhyut Private Limited","29o 22' 10\"","29o 23' 45\"","82o 11' 00\"","82o 16' 00\"","Dandagaun (Jajarkot)"),
+P("Gad khola Hydropower Project","7.600","Gad Khola","Manimukunda Investment pvt. Ltd","28o 50' 35\"","28o 52' 08\"","81o 56' 40\"","81o 57' 30\"","Dandagaun (Jajarkot)"),
+P("Super Rupagad Hydropower Project","15.000","Rupagad","Takshyashila Energy Private Limited","28o 53' 15\"","28o 56' 14\"","82o 46' 52\"","82o 50' 00\"","Bigu (Dolakha)"),
+P("Super Rurubanchu Storage Hydropower Project","24.000","Rurubanchu Khola","Shubhakamana Hydropower Pvt. Ltd","29o 01' 40\"","29o 06' 36\"","81o 53' 00\"","81o 56' 42\"","Jubika (Kalikot)"),
+P("Inaruwa Battery Storage Project","40.000","None","Gosaikunda Urja Company Private Limited","26o 36' 50\"","26o 37' 05\"","87o 07' 00\"","87o 07' 30\"","Bhokraha,Inaruwa N.P. (Sunsari)"),
+P("Super Sanjen Hydropower Project","9.500","Sanjen","Hawking Power Private Limited","28o 17' 11\"","28o 17' 37\"","85o 15' 00\"","85o 15' 36\"","Chilime (Rasuwa)"),
+P("Nupche Likhu Cascade Hydropower Project","7.300","Likhu Khola","Credible Hydropower Company Private Limited","27o 40' 23\"","27o 40' 36\"","86o 27' 46\"","86o 28' 10\"","Gumdel (Ramechhap)"),
+P("Upper Marbu Mini Hydropower Project","1.480","Marbu Khola","Prem Dhoj Basnet","27o 35' 16\"","27o 36' 00\"","86o 27' 39\"","86o 29' 10\"","Bhakanje,Gora Khami (Solukhumbu)"),
+P("Kwalunwa Khola Storage Hydropower Proejct","59.000","Kwalunwa Khola","Himalayan Energy Venture","29o 58' 30\"","30o 04' 48\"","81o 36' 17\"","81o 41' 24\"","Hepka (Humla)"),
+P("Super Apsuwa Khola A Hydroelectric Project","24.400","Apsuwa Khola","Pioneer Wealth Partners Private Limited","27o 37' 02\"","27o 38' 27\"","87o 05' 29\"","87o 07' 55\"","Yafu,Makalu (Sankhuwasabha)"),
+P("Upper tila-A hydropower Project","4.920","Tila","Monal Energy Development Pvt. Ltd","29o 11' 43\"","29o 12' 50\"","82o 21' 44\"","82o 25' 30\"","Dillichaur (Jumla)"),
+P("Kwalunwa Khola Hydropower Project","4.960","Kwalunwa Khola","Krishna Prasad Ghimire","29o 59' 42\"","30o 02' 44\"","81o 37' 09\"","81o 41' 15\"","Muchu (Humla)"),
+P("Balephi A Cascade Hydropower Project","3.300","Balephi","Sindhu Jugal Energy Private Limited","27o 53' 42\"","27o 54' 07\"","85o 45' 22\"","85o 45' 55\"","Golche,Pangtang (Sindhupalchok)"),
+P("Upper Nimrung Khola Hydropower Project","4.700","Nimrung Khola","Himalayan Hydro Power Private Limited","28o 16' 22\"","28o 17' 53\"","84o 50' 01\"","84o 51' 30\"","Gumda,Uiya (Gorkha)"),
+P("Dudhkoshi - 4 Hydropower Project","47.000","Dudh Koshi","Tamor Vyoma Hydro Private Limited","27o 27' 00\"","27o 29' 46\"","86o 41' 00\"","86o 44' 20\"","Deusa,Baku,Mabe(Pawai),Lokhim,Kaku (Solukhumbu)"),
+P("Lower Hongu Hydropower Project","30.200","Hongu Khola","Mountain Rivanta Hydropower Private Limited","27o 27' 00\"","27o 28' 30\"","86o 44' 00\"","86o 46' 00\"","Mabe(Pawai),Lokhim,Sautang (Solukhumbu)"),
+P("Lukum Khola Hydropower Project","4.900","Lukum","Nova Power Company Pvt. Ltd","28o 32' 55\"","28o 34' 17\"","82o 38' 50\"","82o 42' 13\"","Kankri,Morawang,Mahat (Rukum)"),
+P("Vision Myagdi Khola Hydropower Project","9.890","Myagdi Khola","Nama Buddha Hydropower Private Limited","28o 40' 10\"","28o 42' 22\"","83o 25' 00\"","83o 26' 35\"","Mudi (Myagdi)"),
+P("Upper Nimrum Khola Hydropower Project","5.000","Nimrung Khola","Kankukhola Hydropower Private Limited","28o 15' 35\"","28o 17' 33\"","84o 50' 29\"","84o 51' 04\"","Uiya (Gorkha)"),
+P("Chyadu Khola A Hydro Power Project","9.920","Chyadu Khola","M.B.K. Hydro Energy Private Limited","27o 56' 40\"","27o 57' 30\"","86o 11' 10\"","86o 12' 00\"","Lamabagar (Dolakha)"),
+P("Sankhuwa - Sanlaha Khola Hydroelectric Project","8.980","Sankhuwa Khola and sanlaha kho","S.I. Energy Private Limited","27o 34' 17\"","27o 35' 33\"","87o 00' 00\"","87o 02' 05\"","Bala,Tamku (Sankhuwasabha)"),
+P("Upper Limi Hydropower Project","69.760","Limi Khola","Aarambha Urja Private Limited","30o 13' 00\"","30o 17' 00\"","81o 32' 46\"","81o 41' 00\"",""),
+P("Jaldevi Bagmati Hydropower Project","6.500","Bagmati","Water N Power Private Limited","27o 32' 00\"","27o 33' 00\"","85o 13' 50\"","85o 14' 59\"","Dhusel (Lalitpur) Ipa Panchakanya,Kogate,Sisneri Mahadevsthan (Makawanpur)"),
+P("Lower Balephi Cascade Hydroelectric Project","9.700","Balephi","Ridi Power Company Limited","27o 44' 08\"","27o 45' 34\"","85o 45' 45\"","85o 47' 35\"","Ikhu,Kadambas,Pipaldanda,Kubhinde (Sindhupalchok)"),
+P("Buwa Khola Hydroelectric Project","4.800","Buwa Khola","Sunova Urja Private Limited","26o 54' 49\"","26o 56' 48\"","86o 53' 48\"","86o 55' 05\"","Devisthan,Pauwasera,Wopung (Khotang)"),
+P("Tallo Milti Khola Hydropower Project","2.100","Milti Khola","Sajilo Urja Private Limited","27o 29' 35\"","27o 30' 16\"","86o 04' 29\"","86o 05' 37\"","Melung (Dolakha) Phulasi (Ramechhap)"),
+P("Super Gurgad Hydropower Project","9.750","Gur Gad Khola","Pioneer Wealth Partners Private Limited","28o 41' 48\"","28o 42' 30\"","82o 58' 02\"","82o 59' 04\"","Ranmamekot (Rukum)"),
+P("Chhimkeswori Trishuli Hydropower Project","44.000","Trishuli Nadi","A.B. Hydro Private Limited","27o 48' 53\"","27o 50' 02\"","84o 26' 52\"","84o 28' 57\"","Kabilas (Chitawan) Chhimkeswori,Deurali,Devghat (Tanahu)"),
+P("Upper Taman Khola Hydropower Project","9.500","Taman","Arpan Jalvidhyut Private Limited","28o 21' 18\"","28o 24' 00\"","83o 10' 45\"","83o 12' 30\"","Bungadovan,Khunga,Burtiwang (Baglung)"),
+P("Lower Rahagad Hydropower Proejct","4.900","Rahagad","Brothers Engineering Services Pvt. Ltd","29o 07' 50\"","29o 09' 37\"","81o 33' 00\"","81o 35' 00\"","Dahafatgaun (Kalikot)"),
+P("Jalpadevi Trishuli Hydropower Project","51.000","Trishuli Nadi","Chauri Energy Private Limited","27o 47' 52\"","27o 51' 28\"","84o 58' 00\"","85o 01' 48\"","Khalte,Goganpani,Baireni,Kalleri (Dhading) Taruka,Ratmate (Nuwakot)"),
+P("Lower Chhujung Hydroelectric Project","4.380","Chhujung","Adyanta Business Group Private Limited","27o 45' 36\"","27o 45' 54\"","87o 26' 55\"","87o 27' 11\"","Chepuwa (Sankhuwasabha)"),
+P("Phoksundo Khola Hydropower Project","92.100","Phoksundo Khola","Sunaulo Aviyan Hydropower Pvt. Ltd","29o 02' 26\"","29o 08' 40\"","82o 52' 07\"","82o 55' 20\"","Kaigaun (Dolpa)"),
+P("Cham Khola Hydropower Project","4.900","Cham Khola","Mrishna Prasad Ghimire","29o 38' 45\"","29o 39' 24\"","82o 30' 46\"","82o 33' 60\"","Ghainakot (Mugu)"),
+P("Lower Sanigad Hydropower Project","3.500","Sani Gad","Aqua Fusion Energy Limited","29o 34' 52\"","29o 36' 15\"","80o 50' 48\"","80o 51' 30\"","Byasi (Bajhang)"),
+P("Upper Tirija Khola - A Hydropower Project","4.800","Tirija Khola","Mount Himalayan Urja Private Limited","28o 37' 00\"","28o 38' 15\"","83o 19' 15\"","83o 20' 45\"","Mudi (Myagdi)"),
+P("Dobhan Khola Hydroelectric Project","4.200","Dobhan Khola","Prabhu Hydro Development Fund Private Limited","27o 27' 10\"","27o 28' 06\"","86o 45' 48\"","86o 46' 57\"","Sautang,Lokhim,Mabe(Pawai) (Solukhumbu)"),
+P("Madhya Indrawati Hydroelectric Project","6.650","Indrawati Khola","Prabhu Hydro Development Fund Private Limited","27o 54' 35\"","27o 55' 30\"","85o 37' 15\"","85o 38' 55\"","Baruwa,Banskharka,Thampal Dhap (Sindhupalchok)"),
+P("Upper Bheri Khola Hydropower Project","4.700","Bheri Khola","Aaditya Hydropower Pvt. Ltd","29o 04' 56\"","29o 07' 53\"","82o 04' 17\"","82o 05' 50\"","Punama (Jajarkot)"),
+P("Tumkot Bumuchhiya Hydropower Project","24.000","Bumuchiya Khola","Deshim Mineralium Energy Pvt. Ltd","30o 04' 10\"","30o 06' 00\"","81o 28' 25\"","81o 31' 35\"","Khagalgaun (Humla)"),
+P("Bumuchhiya Hydropower Project","9.800","Bumuchiya Khola","Deshim Mineralium Energy Pvt. Ltd","30o 04' 10\"","30o 06' 00\"","81o 28' 25\"","81o 31' 35\"","Hepka (Humla)"),
+P("Bagmati Marin Khola Hydropower Project","5.000","Bagmati, Marin","Shanta Himalaya Hydropower Private Limited","27o 08' 00\"","27o 16' 00\"","85o 28' 00\"","85o 53' 00\"","Raigaun (Makawanpur) Siddheswori,Bhiman,Dadiguransh,Pipalmadi (Sindhuli)"),
+P("Goru Khola Hydropower Project","4.600","Goru khola","Aaditya Hdyropower Pvt. Ltd","29o 12' 45\"","29o 13' 29\"","81o 56' 47\"","81o 57' 46\"",""),
+P("Thuligad A Hydropower Project","9.450","Thuli gad","Axes Energy Pvt. Ltd","28o 56' 22\"","28o 58' 11\"","80o 52' 30\"","80o 54' 00\"","Bhdhegau (Doti)"),
+P("Gopi Khola Hydropower Project","3.000","Gopi Khola","Himalayan Energy Limited","27o 36' 36\"","27o 37' 09\"","86o 04' 40\"","86o 05' 44\"","Mati,Namdu,Gairimudi,Fasku (Dolakha)"),
+P("Lowermost Nawa Khola Hydropower Project","3.130","Nawa Khola","A.B. Urja Private Limited","26o 54' 07\"","26o 55' 43\"","87o 35' 34\"","87o 37' 10\"","Aarubote,Linba (Panchthar)"),
+P("Pyangkot Hewa Hydropower Project","4.000","Hewa Khola","Pyangkot Hewa Energy Private Limited","27o 21' 30\"","27o 23' 00\"","87o 24' 10\"","87o 25' 50\"","Siddhapokhari (Sankhuwasabha)"),
+P("BauliGad Hydropower Project","4.600","Bauligad","Badimalika urja Pvt.Ltd","29o 27' 06\"","29o 28' 15\"","81o 28' 17\"","81o 29' 25\"","Bramhatola (Bajura)"),
+P("Upper Jeuligad Khola Hydropwer Project","4.500","Jeuligad","Aqua Fusion Energy Limited","29o 36' 25\"","29o 37' 30\"","81o 06' 36\"","81o 07' 45\"","Chainpur (Bajhang)"),
+P("Madi Kyadusyo Hydropower Project","4.100","Madi Nadi & Kyadusyo Kh","Smart Hydro Private Limited","28o 25' 18\"","28o 25' 48\"","84o 06' 30\"","84o 07' 15\"","Namarjung,Parche (Kaski)"),
+P("Mugu karnali Hydropower Project","40.000","Mugu Nadi","Adhrit Energy Pvt. Ltd","29o 35' 27\"","29o 38' 45\"","82o 25' 55\"","82o 30' 46\"","Kimari (Mugu)"),
+P("Middle Gad Khola Hydropower Project","4.000","Gad Khola","Nova Power Company Pvt. Ltd","28o 52' 08\"","28o 53' 30\"","81o 52' 08\"","81o 56' 25\"",""),
+P("Mathillo Chhujung Khola Hydropower Project","50.500","Chhujung","White Flower Energy Company Private Limited","27o 44' 30\"","27o 46' 00\"","87o 30' 09\"","87o 33' 14\"","Chepuwa (Sankhuwasabha)"),
+P("Molung Cascade Hydropower Project","2.400","Molung","Sajha Energy Private Limited","27o 16' 39\"","27o 17' 24\"","86o 26' 30\"","87o 27' 16\"",""),
+P("Triveni hydropower Project","21.990","Thuli Bheri","Trivedni Hydropower Pvt. Ltd","28o 57' 54\"","28o 58' 36\"","82o 31' 45\"","82o 32' 23\"","Garkhakot (Jajarkot)"),
+P("Madi Nadi PRoR Hydropower Project","14.500","Madi Nadi","Tapaswi Hydropower Private Limited","28o 04' 05\"","28o 07' 29\"","84o 12' 30\"","84o 15' 00\"","Siddha (Kaski) Rangha (Lamjung)"),
+P("Yanwa Khola Hydroelectric Project","4.980","Yanwa Khola","Yanwa Hydro Private Limited","27o 29' 22\"","27o 30' 29\"","87o 33' 59\"","87o 34' 57\"","Nalbu,Papung (Taplejung)"),
+P("Maipa Khola Hydropower Project","4.650","Maipa Khola","Crest prower Company pvt. Ltd","28o 51' 06\"","28o 52' 34\"","82o 00' 53\"","82o 02' 07\"","Dandagaun (Jajarkot)")
+
+],
+sl_lt1: [
+P("Chukeni Mini HEP","0.998","Chukeni","Chukeni Khola Electricity Cooperative","29o 15' 13\"","29o 16' 12\"","82o 21' 55\"","82o 23' 50\"","Jumla"),
+P("Parbatikunda Mini HEP","0.834","Chhodingmo","Chhodingmo NBU Hydropower","28o 09' 18\"","28o 10' 07\"","85o 15' 46\"","85o 16' 36\"",""),
+P("Upper Sit Khola SHP","0.905","Sit","Alliance Energy Solutions","27o 51' 00\"","27o 52' 00\"","83o 02' 45\"","83o 03' 23\"","Arghakhanchi"),
+P("Khadigad Khola","0.500","Khadigad","Khadigad Khola Mini HP","28o 46' 10\"","28o 48' 45\"","82o 28' 45\"","82o 30' 00\"","Rukum"),
+P("Gumu Khola HEP","0.950","Gumu Khola","Gumu Khola Bhyakure Hydropower","27o 42' 55\"","27o 43' 35\"","86o 07' 00\"","86o 08' 15\"","Dolakha"),
+P("Masina HPP","0.800","Kotre Khola","Masina Tourism Cooperative","28o 05' 33\"","28o 05' 58\"","84o 05' 10\"","84o 05' 37\"","Kaski, Tanahu"),
+P("Namche Khola Mini HPP","0.183","Namche Khola","Khumbu Bijuli Company","27o 47' 47\"","27o 48' 15\"","86o 42' 24\"","86o 42' 57\"","Solukhumbu"),
+P("Lower Bom Khola HPP","0.184","Bom Khola","Lukla Surke Laghu Jalabidhut","27o 40' 20\"","27o 41' 05\"","86o 43' 00\"","86o 43' 50\"","Solukhumbu"),
+P("Gochyang Khola Small HEP","0.800","Gochyang Khola","Ram kaji Pandit","28o 00' 00\"","28o 00' 13\"","85o 16' 09\"","85o 17' 35\"","Rasuwa"),
+P("Syankhu Khola","0.996","Syankhu","Gaurab Malla","27o 50' 55\"","27o 51' 21\"","86o 07' 24\"","86o 07' 48\"","Dolakha"),
+P("Jhakre-2 Mini HPP","0.400","Jhakre Khola","Khimti Gramin Bidhyut","27o 33' 57\"","27o 34' 34\"","86o 09' 47\"","86o 10' 57\"","Dolakha"),
+P("Sipa Khola HEP","0.800","Sipa","Simbuwa Khola A Hydropower","27o 45' 10\"","27o 46' 45\"","85o 39' 15\"","85o 40' 10\"","Sindhupalchok"),
+P("Lung Khola Small HEP","0.500","Lung","Gaumukhi Nubaini Hydro","28o 13' 08\"","28o 15' 00\"","82o 55' 11\"","82o 56' 08\"","")
+],
+sl_gt1: [
+P("Upper Karnali HEP","900.000","Karnali","GMR Upper Karnali Hydropower Ltd","28o 42' 00\"","28o 58' 20\"","81o 25' 00\"","81o 35' 30\"","Achham, Dailekh, Surkhet"),
+P("Bheri-3 Storage","480.000","Bheri","Sunrise Hydropower P Ltd","28o 23' 00\"","28o 38' 45\"","81o 50' 00\"","82o 05' 00\"","Jajarkot"),
+P("Tamor Storage","200.000","Tamor","Nepal Electricity Authority","27o 02' 04\"","27o 13' 30\"","87o 31' 27\"","87o 45' 27\"","Panchthar, Taplejung, Terhathum"),
+P("Aayu Chhatigad HEP","13.942","Chatti Gad","Puwa Khola-1 Hydro Power","29o 48' 50\"","29o 49' 35\"","80o 52' 37\"","80o 53' 10\"","Darchula"),
+P("Mathillo Langtang HEP","24.350","Langtang","Yeti Langtang Energy","28o 12' 03\"","28o 12' 56\"","85o 30' 01\"","85o 34' 21\"","Rasuwa"),
+P("Ghunsa Khola HEP","155.820","Ghunsa khola","RM Investment Co","27o 34' 00\"","27o 39' 30\"","87o 50' 35\"","87o 56' 30\"","Taplejung"),
+P("Upper Barunkhola HEP","109.500","Barun","Great Hydropower","27o 42' 50\"","27o 44' 10\"","87o 12' 35\"","87o 18' 06\"","Sankhuwasabha"),
+P("Saldim Khola HEP","45.000","Saldim","Ludhiana Holding Energy","27o 43' 00\"","27o 47' 00\"","87o 15' 00\"","87o 18' 27\"","Sankhuwasabha"),
+P("Lower Arun HEP","679.000","Arun","SJVN Limited India","27o 21' 51\"","27o 30' 00\"","87o 07' 30\"","87o 12' 30\"",""),
+P("Arun 4 PRoR HEP","490.200","Arun","Nepal Electricity Authority","27o 35' 00\"","27o 40' 18\"","87o 18' 15\"","87o 22' 45\"","Sankhuwasabha"),
+P("Super Seti HEP","46.000","Seti","Sun Star Energy","29o 50' 25\"","29o 52' 00\"","81o 11' 50\"","81o 15' 00\"",""),
+P("Super Humla Karnali HEP","152.725","Humla Karnali","Inspire Clean Energy","30o 07' 17\"","30o 11' 30\"","81o 25' 30\"","81o 32' 16\"","Humla"),
+P("Jilli Chumli Khola HEP","100.000","Jilli Chumli","Sakshyam Hydropower","28o 59' 17\"","29o 05' 50\"","81o 45' 10\"","81o 50' 45\"","Kalikot"),
+P("West Seti HEP","800.000","West Seti","NHPC Limited","29o 16' 00\"","29o 28' 50\"","80o 45' 00\"","80o 57' 30\"",""),
+P("Super Chuwa Khola HEP","80.000","Chuwa Khola","Aviyan Power Co","29o 59' 00\"","30o 02' 15\"","81o 57' 44\"","82o 01' 12\"","Humla"),
+P("Tamakoshi 3 PRoR HEP","650.000","Tamakoshi","T Three Hydro Co","27o 29' 34\"","27o 44' 05\"","86o 04' 00\"","86o 10' 00\"","Dolakha"),
+P("Sunkoshi-3 Storage HEP","683.000","Sunkoshi","Nepal Electricity Authority","27o 26' 53\"","27o 45' 30\"","85o 35' 55\"","85o 50' 00\"","Kavrepalanchok, Ramechhap, Sindhupalchok"),
+P("Pelma Khola PRoR HPP","75.000","Pelma","Pelma Hydropower Project","28o 37' 41\"","28o 41' 37\"","82o 52' 13\"","82o 56' 49\"","Rukum"),
+P("Mathillo Sani Bheri PRoR HEP","90.000","Pelma","Pelma Hydropower Project","28o 37' 41\"","28o 41' 37\"","82o 45' 00\"","82o 50' 14\"","Rukum"),
+P("Lower Trishuli PRoR HEP","117.720","Trishuli","Gidro Energiya Co Ltd","27o 48' 47\"","27o 51' 16\"","84o 28' 57\"","84o 33' 46\"","Chitawan, Tanahu"),
+P("Budhigandaki Prok-1 HEP","93.000","Budhi Gandaki","Chilime Hydropower Co","28o 31' 10\"","28o 33' 47\"","84o 45' 00\"","84o 48' 35\"","Gorkha"),
+P("Ghatganga PRoR HEP","51.500","Ghat Ganga","Milestone Energy","29o 42' 54\"","29o 45' 36\"","81o 20' 28\"","81o 24' 11\"","Bajhang"),
+P("Mathillo Budigandaki HEP","201.100","Budhigandaki","Kailash Energy","28o 22' 31\"","28o 26' 24\"","84o 52' 40\"","84o 54' 30\"","Gorkha"),
+P("Syanban Khola HEP","31.500","Syanban Khola","Seti Saipal Hydropower","29o 50' 30\"","29o 54' 13\"","81o 15' 00\"","81o 20' 00\"","Bajhang"),
+P("Super Kalanga Khola HEP","16.000","Khalanga Khola","Vision Power Partners","29o 38' 00\"","29o 41' 02\"","80o 57' 37\"","81o 00' 30\"","Bajhang"),
+P("Hilsa Karnali HEP","80.300","Humla Karnali","Manasarovar Energy","30o 08' 19\"","30o 10' 11\"","81o 21' 22\"","81o 25' 30\"",""),
+P("Chhimdi-Kawadi Khola PRoR HEP","54.000","Chhimdi & Kawadi","Sangrila Urja Ltd","29o 48' 10\"","29o 52' 03\"","81o 37' 49\"","81o 45' 52\"","Bajura"),
+P("Tallo Chameliya HEP","20.000","Chameliya Khola","Khaptad Power Co","29o 40' 00\"","29o 41' 40\"","80o 34' 41\"","80o 37' 59\"","Baitadi, Darchula"),
+P("Machha Khola A HEP","9.300","Machha Khola","Pani Bijuli","28o 14' 20\"","28o 16' 31\"","84o 46' 22\"","84o 48' 31\"","Gorkha"),
+P("Kinja Khola HEP","4.600","Kinja Khola","Glaciers Energy","27o 33' 39\"","27o 34' 44\"","86o 25' 43\"","86o 27' 51\"","Solukhumbu"),
+P("Gurja Khola HEP","7.650","Katarghe Khola","Abdhi Urja","28o 34' 45\"","28o 36' 30\"","83o 12' 25\"","83o 14' 13\"","Myagdi"),
+P("Super Sunigad HEP","24.800","Sunigad","Best Hydropower Co","29o 41' 17\"","29o 43' 44\"","81o 10' 51\"","81o 13' 03\"","Bajhang"),
+P("Gidi Khola Storage HEP","72.890","Gidi Khola","Aadyanta Investment","29o 08' 40\"","29o 13' 50\"","82o 09' 10\"","82o 12' 25\"","Jumla"),
+P("Kintang Khola HEP","6.150","Kintang Khola","Eco Energy Power","28o 01' 14\"","28o 01' 50\"","84o 58' 23\"","85o 01' 40\"","Dhading"),
+P("Phungling Phawa HEP","4.500","Phawa Khola","Amulya Urja Bikas","27o 22' 03\"","27o 23' 51\"","87o 46' 42\"","87o 47' 54\"","Taplejung")
+],
+appgl: [
+P("Upper Marsyangdi-2","600.000","Marsyangdi","Himtal Hydropower Co","28o 22' 04\"","28o 30' 00\"","84o 21' 30\"","84o 25' 03\"","Lamjung, Manang"),
+P("Myardi Khola","30.000","Myardi Khola","Myardi Khola Hydropower Co","28o 26' 34\"","28o 27' 30\"","84o 19' 36\"","84o 22' 33\"","Lamjung"),
+P("Namlan Khola HEP","135.000","Namlan","Apollo Energy","29o 33' 35\"","29o 35' 27\"","82o 25' 55\"","82o 30' 32\"","Mugu"),
+P("Uttarganga Storage HEP","828.000","Uttar Ganga","Nepal Electricity Authority","28o 22' 30\"","28o 31' 13\"","82o 55' 00\"","83o 06' 08\"","Baglung"),
+P("Adhikhola Storage HEP","180.000","Adhikhola","Nepal Electricity Authority","27o 55' 00\"","27o 59' 00\"","83o 35' 00\"","83o 45' 00\"","Palpa, Syangja"),
+P("Dudhkoshi-6 HEP","171.000","Dudh Koshi","Sagarmatha Hydropower","27o 40' 01\"","27o 41' 55\"","86o 42' 00\"","86o 43' 30\"","Solukhumbu"),
+P("Ghunsa-Tamor HEP","43.000","Tamor","Nepal Hydro Venture","27o 31' 48\"","27o 33' 30\"","87o 47' 25\"","87o 48' 20\"","Taplejung"),
+P("Upper Tamor A HEP","72.000","Tamor","Union Hydropower Ltd","27o 39' 10\"","27o 42' 20\"","87o 44' 35\"","87o 48' 09\"","Taplejung"),
+P("Phukot Karnali HEP","480.000","Karnali","Vidhyut Utpadan Co Ltd","29o 09' 32\"","29o 19' 03\"","81o 35' 28\"","81o 45' 00\"","Kalikot"),
+P("Kimathanka Arun HEP","454.000","Arun","Vidhyut Utpadan Co Ltd","27o 45' 08\"","27o 50' 00\"","87o 24' 12\"","87o 27' 25\"","Sankhuwasabha"),
+P("Lower Seti (Tanahu) HEP","126.000","Seti","Tanahu Hydropower Ltd","27o 47' 30\"","27o 55' 00\"","84o 17' 30\"","84o 28' 42\"","Tanahu"),
+P("Budhi Gandaki Nadi HEP","91.150","Budhi Gandaki","Surya Energy","28o 26' 26\"","28o 29' 15\"","84o 51' 40\"","84o 54' 30\"","Gorkha"),
+P("Begnas-Rupa Storage HEP","150.000","Begnas-Rupa","Nepal Electricity Authority","28o 08' 15\"","28o 12' 00\"","84o 05' 15\"","84o 08' 30\"","Kaski"),
+P("Super Inkhu Khola HEP","24.410","Inkhu","Dordi Khola Jalvidyut Co","27o 36' 13\"","27o 37' 13\"","86o 47' 09\"","86o 48' 19\"","Solukhumbu"),
+P("Upper Inkhu Khola HEP","24.220","Inkhu","Universal Power Co","27o 34' 03\"","27o 36' 09\"","86o 46' 00\"","86o 47' 38\"","Solukhumbu"),
+P("Mugu Karnali HEP","159.620","Mugu Karnali","Butwal Power Co","29o 34' 37\"","29o 37' 39\"","81o 51' 22\"","82o 06' 46\"","Mugu"),
+P("Nalsyau Gad Storage HEP","417.000","Nalsyau","Nalgad Hydropower Co","28o 47' 21\"","28o 58' 00\"","82o 14' 00\"","82o 20' 00\"","Jajarkot"),
+P("Nisi Khola HEP","8.800","Nisi","Nishi Khola Power","28o 20' 01\"","28o 22' 30\"","83o 03' 40\"","83o 07' 30\"","Baglung"),
+P("Mathillo Simbuwa Khola HEP","40.030","Simbuwa Khola","Simbuwa Hydropower","27o 30' 25\"","27o 32' 05\"","87o 52' 15\"","87o 55' 04\"","Taplejung"),
+P("Surke Dudhkoshi HEP","188.000","Dudhkoshi","Summit Power Co","27o 33' 40\"","27o 40' 00\"","86o 40' 00\"","86o 43' 47\"","Solukhumbu"),
+P("Humla Karnali 1 HEP","235.000","Humla Karnali","Ruru Jalbidyut Pariyojana","29o 41' 30\"","29o 47' 00\"","81o 56' 30\"","82o 02' 00\"","Humla, Mugu"),
+P("Humla Karnali 2 HEP","335.000","Humla Karnali","Ruru Jalbidyut Pariyojana","29o 46' 00\"","29o 52' 47\"","81o 51' 00\"","81o 56' 29\"","Humla"),
+P("Ikhuwa Khola HEP","40.000","Ikhuwa","Upper Arun Hydro Electric","27o 35' 15\"","27o 36' 45\"","87o 21' 16\"","87o 25' 07\"","Sankhuwasabha"),
+P("Upper Trishuli-I Cascade HEP","24.600","Trishuli Ganga","Trishuli Cascade Power","28o 04' 15\"","28o 04' 27\"","85o 12' 15\"","85o 12' 50\"","Rasuwa"),
+P("Bheri-1 HEP","270.000","Bheri","Gezhouba Group Power","28o 52' 00\"","28o 57' 32\"","82o 26' 40\"","82o 31' 28\"","Jajarkot, Rukum"),
+P("Mugu Karnali Storage HEP","1902.000","Karnali","Vidhyut Utpadan Co","29o 23' 43\"","29o 41' 22\"","81o 39' 14\"","81o 57' 13\"","Bajura, Humla, Mugu"),
+P("Upper Apsuwa HEP","35.150","Apsuwa","Ram Janaki Hydropower","27o 33' 25\"","27o 34' 59\"","87o 09' 15\"","87o 10' 48\"","Sankhuwasabha"),
+P("Dudhkoshi Storage HEP","600.000","Dudhkoshi","Nepal Electricity Authority","27o 08' 00\"","27o 23' 52\"","86o 36' 00\"","86o 45' 00\"","Khotang, Okhaldhunga, Solukhumbu"),
+P("Upper Bheri PROR HEP","325.000","Thuli Bheri","Integrated Mobility Solutions","28o 58' 00\"","29o 02' 32\"","82o 35' 00\"","82o 51' 20\"","Dolpa"),
+P("Rolwaling Khola HEP","88.000","Rolwaling","H.E.D Energy","27o 52' 55\"","27o 55' 20\"","86o 16' 00\"","86o 20' 55\"","Dolakha"),
+P("Upper Mugu Karnali HEP","306.000","Mugu Karnali","Elevate Energy","29o 32' 46\"","29o 35' 50\"","82o 13' 45\"","82o 25' 54\"","Mugu"),
+P("Upper Arun HEP","1063.360","Arun","Upper Arun Hydro Electric","27o 40' 18\"","27o 45' 25\"","87o 20' 30\"","87o 26' 45\"","Sankhuwasabha"),
+P("Dudhkoshi Storage Dam-Toe HEP","70.000","Dudhkoshi","Nepal Electricity Authority","27o 08' 00\"","27o 23' 52\"","86o 36' 00\"","86o 45' 00\"","Khotang, Okhaldhunga, Solukhumbu"),
+P("Upper Chuwa Lurupya PRoR HEP","110.200","Chuwa, Lurupya","Nepal Portfoliyo Energy","29o 55' 50\"","29o 59' 00\"","81o 55' 52\"","81o 58' 50\"","Humla"),
+P("Api Naugad HEP","4.840","Naugad","Mid Alpine Hydropower","29o 48' 40\"","29o 49' 35\"","80o 40' 00\"","80o 41' 03\"","Darchula"),
+P("Middle Ghunsa HEP","30.240","Ghunsa","Atlas Energy","27o 33' 23\"","27o 34' 00\"","87o 51' 18\"","87o 52' 52\"","Taplejung"),
+P("Jagdulla A HEP","124.350","Bheri, Phedi Khola","Jagdulla Hydropower Co","28o 57' 34\"","29o 04' 22\"","82o 30' 54\"","82o 36' 00\"","Dolpa, Jajarkot"),
+P("Mathillo Chhumchhum Gad HEP","10.000","Chhumchhum gad","Western Himalayan Power","29o 48' 31\"","29o 49' 47\"","80o 49' 38\"","80o 50' 42\"","Darchula"),
+P("Sirsagad Small HEP","2.500","Sirsagad","Durgathali Power Co","29o 09' 11\"","29o 10' 52\"","80o 20' 35\"","80o 21' 59\"","Dadeldhura"),
+P("Marsyangdi River PRoR HEP","90.000","Marsyangdi","M.A. Power","27o 56' 55\"","28o 05' 25\"","84o 25' 00\"","84o 29' 00\"","Gorkha, Tanahu"),
+P("Super Irkhuwa Khola HEP","5.000","Irkhuwa Khola","Bhojpur Siwalaya Power","27o 24' 05\"","27o 25' 16\"","86o 55' 59\"","86o 58' 24\"","Bhojpur"),
+P("Lower Mewa Khola HEP","6.630","Mewa Khola","A Cube Energy","27o 32' 33\"","27o 33' 05\"","87o 36' 30\"","87o 37' 30\"","Taplejung"),
+P("Dudhkoshi V HEP","110.000","Dudhkoshi","Independent Power Co","27o 29' 46\"","27o 33' 30\"","86o 40' 00\"","86o 43' 37\"","Solukhumbu"),
+P("Luja Khola Cascade HEP","9.800","Luja Khola","Arris Energy","27o 40' 00\"","27o 40' 50\"","86o 42' 25\"","86o 43' 00\"","Solukhumbu"),
+P("Chadaha Khola HEP","4.500","Chadaha","Chandaha Hydropower","27o 05' 48\"","27o 08' 45\"","86o 00' 48\"","86o 02' 30\"",""),
+P("Isuwa PRoR Cascade-2 HEP","9.950","Isuwa Khola","Bista Energy House","27o 31' 05\"","27o 32' 29\"","87o 12' 27\"","87o 14' 09\"","Sankhuwasabha"),
+P("Chuwa Khola Cascade HPP","98.170","Chuwa","Bizbell Energy","29o 56' 30\"","29o 57' 45\"","81o 51' 30\"","81o 55' 52\"","Humla"),
+P("Upper Ruru Banchu Khola HEP","23.900","Rurubanchu Khola","Rurugad Power Co","29o 05' 37\"","29o 06' 54\"","81o 48' 05\"","81o 53' 00\"","Kalikot"),
+P("Taksu Khola HEP","7.100","Taksu","Nalgad Hydropower Co","28o 52' 23\"","28o 53' 53\"","82o 26' 15\"","82o 27' 20\"","Jajarkot"),
+P("Lower Inkhu HEP","9.800","Inkhu","Inkhu Khola Hydropower","27o 27' 30\"","27o 29' 30\"","86o 43' 30\"","86o 44' 00\"","Solukhumbu"),
+P("Supreme Middle Seti HEP","18.000","Seti Khola","KCs Hotel","28o 08' 05\"","28o 09' 29\"","84o 01' 49\"","84o 04' 15\"","Kaski"),
+P("Middle Molung Khola Small HEP","6.000","Molung","Suvarambha Hydropower","27o 16' 40\"","27o 18' 56\"","86o 26' 04\"","86o 27' 16\"","Okhaldhunga"),
+P("Manahari Khola HEP","4.500","Manhari","Dynamic Power","27o 33' 37\"","27o 35' 14\"","84o 53' 40\"","84o 55' 18\"","Makawanpur"),
+P("Apsuwa I HEP","23.000","Apsuwa","Ram Janaki Hydropower","27o 35' 00\"","27o 37' 00\"","87o 07' 30\"","87o 09' 45\"","Sankhuwasabha"),
+P("Upper Nyasem A HEP","21.000","Nyasem Khola","Sindhu Jwala Hydropower","28o 00' 58\"","28o 03' 03\"","85o 50' 30\"","85o 52' 03\"","Sindhupalchok"),
+P("Nimrung Khola HEP","9.800","Nimrung","Kiran Power Co","28o 15' 00\"","28o 16' 22\"","84o 51' 04\"","84o 53' 10\"","Gorkha"),
+P("Chyandi Khola HEP","4.200","Chyandi Khola","Chyadi Khola Hydropower Co","28o 12' 56\"","28o 14' 35\"","84o 37' 00\"","84o 38' 24\"","Gorkha, Lamjung")
+],
+gl_lt1: [
+P("Giri Khola","0.214","Giri","Girikhola Jalpadevi Rural Electricity","29o 13' 25\"","29o 14' 30\"","82o 07' 18\"","82o 09' 30\"","Jumla"),
+P("Salleri Chialsa","0.600","Solu Khola","Salleri Chialsa Electricity Co","27o 28' 49\"","27o 29' 13\"","86o 34' 10\"","86o 35' 00\"","Solukhumbu"),
+P("Upper Khadam SHP","0.990","Khadam","Abiral Hydropower Co","26o 49' 44\"","26o 51' 00\"","87o 25' 30\"","87o 27' 00\"","Morang"),
+P("Dhansi Khola Mini","0.996","Dhansi","Teleye Samyak Hydropower","28o 18' 30\"","28o 19' 54\"","82o 38' 24\"","82o 38' 59\"","Rolpa"),
+P("Midim Khola Micro Hydro","0.100","Midim Khola","Deurali Bahu-uddesyiaya Sahakari","28o 09' 16\"","28o 10' 21\"","84o 13' 31\"","84o 15' 28\"","Lamjung"),
+P("Upper Jumdi Khola","0.995","Jumdi","Rishikesh Hydropower","28o 02' 45\"","28o 03' 30\"","83o 27' 03\"","83o 28' 00\"","Gulmi"),
+P("Dhunge-Jiri","0.600","Dhunge Khola","Dronachal Hydropower Co","27o 37' 44\"","27o 38' 39\"","86o 13' 30\"","86o 14' 10\"","Dolakha"),
+P("Lower Midim Khola SHP","0.996","Midim Khola","Tallo Midim Jalbidhyut Co","28o 10' 00\"","28o 10' 53\"","84o 15' 29\"","84o 17' 05\"","Lamjung"),
+P("Idi Khola SHP","0.975","Idi Khola","Idi Hydropower Co","28o 13' 15\"","28o 14' 40\"","84o 06' 28\"","84o 07' 30\"","Kaski"),
+P("Lower Chhote Khola Small HPP","0.997","Chhote","Pashupati Environmental Power","28o 10' 00\"","28o 10' 41\"","84o 53' 00\"","84o 53' 15\"","Gorkha"),
+P("Khatyat Khola SHP","0.500","Khatyat","Shrijanshil Krishi Sahakari","29o 30' 20\"","29o 31' 00\"","81o 50' 45\"","81o 52' 00\"","Mugu"),
+P("Tinekhu Khola SHP","0.990","Tinekhu","Hydro Innovations","27o 43' 54\"","27o 45' 15\"","86o 11' 18\"","86o 12' 18\"","Dolakha"),
+P("Saiti Khola Small","0.999","Saiti","Saiti Power Co","28o 21' 50\"","28o 22' 15\"","83o 53' 00\"","83o 54' 23\"","Kaski"),
+P("Upper Belkhu Small HPP","0.996","Belkhu","Dariyal Small Hydropower","27o 43' 31\"","27o 44' 40\"","84o 56' 36\"","84o 57' 30\"","Dhading"),
+P("Gohare (Ichowk) SHP","0.950","Gohora","Ichowk Hydropower","27o 56' 00\"","27o 57' 12\"","85o 29' 46\"","85o 31' 09\"","Sindhupalchok"),
+P("Simrutu Khola","0.200","Simruth","Simrutu Khola Jal Upvokta Samiti","28o 34' 27\"","28o 35' 11\"","82o 26' 00\"","82o 27' 00\"","Rukum"),
+P("Gulandi Khola SHP","0.980","Gulandi","Jhilimili Hydropower Co","28o 03' 45\"","28o 04' 18\"","83o 32' 40\"","83o 33' 46\"","Gulmi"),
+P("Tara Khola Community Mini HEP","0.380","Tara Khola","Tara Khola Community","28o 19' 44\"","28o 20' 21\"","83o 22' 21\"","83o 22' 59\"","Baglung"),
+P("Hadi Khola (Sunkoshi) A HPP","0.997","Hadi","Century Energy Ltd","27o 46' 50\"","27o 47' 55\"","85o 57' 28\"","85o 59' 10\"","Sindhupalchok"),
+P("Tauthali Khola","0.950","Tauthali","Shakti Urja Bikash Co","27o 42' 00\"","27o 45' 00\"","85o 51' 30\"","85o 55' 30\"","Sindhupalchok"),
+P("Jadari Gad","1.000","Jadari Gad","Khechareshwor HPP","29o 28' 34\"","29o 30' 15\"","81o 07' 35\"","81o 08' 42\"","Bajhang"),
+P("Salubyani Gad SHP","0.233","Salubyan","Khechareshwor HPP","29o 26' 05\"","29o 26' 30\"","81o 09' 00\"","81o 09' 58\"","Bajhang"),
+P("Gandigad SHP","1.000","Gandi Gad","Kanchan Urja Pvt Ltd","29o 40' 29\"","29o 41' 02\"","80o 41' 43\"","80o 42' 43\"","Baitadi")
+],
+gl_gt1: [
+P("Khani Khola-1","40.000","Khani Khola","Green Life Energy","27o 47' 48\"","27o 50' 28\"","86o 20' 00\"","86o 22' 00\"","Dolakha"),
+P("Rahughat","40.000","Rahughat","Raghu Ganga Hydropower Ltd","28o 22' 21\"","28o 25' 45\"","83o 31' 13\"","83o 34' 35\"","Myagdi"),
+P("Tadi Khola","6.600","Tadi Khola","Hiraratna Hydropower","27o 56' 04\"","27o 57' 04\"","85o 22' 53\"","85o 24' 05\"","Nuwakot"),
+P("Upper Mailung-A","6.420","Mailung Khola","Energy Engineering","28o 09' 45\"","28o 12' 30\"","85o 11' 00\"","85o 14' 00\"","Rasuwa"),
+P("Chhahare Khola","17.500","Chhahare","Chhahare Khola Hydropower Co","28o 25' 00\"","28o 27' 07\"","84o 24' 00\"","84o 26' 20\"","Lamjung"),
+P("Kabeli-A","37.600","Kabeli Khola","Kabeli Energy Ltd","27o 13' 41\"","27o 17' 32\"","87o 40' 55\"","87o 45' 50\"","Panchthar, Taplejung"),
+P("Junbeshi","5.200","Junbeshi","Dobhan Hydropower","27o 33' 15\"","27o 35' 08\"","86o 32' 40\"","86o 34' 29\"","Solukhumbu"),
+P("Khorunga Khola","4.800","Khoranga Khola","Reliable Hydropower Co","27o 09' 22\"","27o 11' 09\"","87o 32' 03\"","87o 33' 20\"","Terhathum"),
+P("Khani Khola (Dolakha)","30.000","Khani Khola","Sasha Engineering Hydropower","27o 46' 59\"","27o 49' 09\"","86o 17' 20\"","86o 19' 30\"","Dolakha"),
+P("Middle Midim","4.800","Midim Khola","Madhya Midim Jalvidhyut Co","28o 12' 16\"","28o 14' 10\"","84o 15' 45\"","84o 17' 08\"","Lamjung"),
+P("Upper Trishuli 3B","37.000","Trishuli","Nepal Electricity Authority","27o 59' 12\"","28o 01' 21\"","85o 10' 11\"","85o 12' 01\"","Nuwakot"),
+P("Upper Parajuli Khola","2.150","Parajuli Khola","Rara Hydropower Dev Co","28o 41' 39\"","28o 43' 14\"","81o 41' 09\"","81o 43' 45\"","Dailekh"),
+P("Lohare Khola","4.200","Lohore Khola","Lohare Khola Hydropower Co","28o 53' 43\"","28o 55' 00\"","81o 47' 16\"","81o 49' 22\"","Dailekh"),
+P("Salankhu Khola","2.500","Salankhu","Salankhu Khola Hydropower","27o 59' 00\"","27o 59' 30\"","85o 07' 30\"","85o 10' 00\"","Nuwakot"),
+P("Rawa Khola HPP","6.500","Rawa Khola","Dudhkoshi Power Co","27o 17' 51\"","27o 18' 51\"","86o 44' 15\"","86o 45' 31\"","Khotang"),
+P("Upper Myagdi","37.000","Myagdi Khola","Hydro Empire P Ltd","28o 31' 05\"","28o 33' 20\"","83o 21' 44\"","83o 23' 20\"","Myagdi"),
+P("Rupse Khola","4.000","Rupse Khola","Research & Dev Group","28o 32' 30\"","28o 33' 40\"","83o 36' 40\"","83o 38' 13\"","Myagdi"),
+P("Khare HEP","24.100","Khare","Constorium Power Developers","27o 45' 36\"","27o 48' 00\"","86o 14' 00\"","86o 18' 00\"","Dolakha"),
+P("Sabha Khola A","10.400","Sabha Khola","Deepsabha Hydropower","27o 21' 36\"","27o 23' 18\"","87o 14' 00\"","87o 17' 00\"","Sankhuwasabha"),
+P("Durbang Myagdi Khola","25.000","Myagdi Khola","Dhaulagiri Kalika Hydro","28o 23' 15\"","28o 26' 37\"","83o 21' 30\"","83o 26' 20\"","Myagdi"),
+P("Balephi A","22.140","Balephi","Moonlight Hydropower Co","27o 49' 44\"","27o 51' 42\"","85o 45' 00\"","85o 46' 31\"","Sindhupalchok"),
+P("Upper Modi A","42.000","Modi Khola","Modi Jalavidhyut Co","28o 20' 00\"","28o 24' 06\"","83o 46' 53\"","83o 50' 00\"","Kaski"),
+P("Langtang Khola SHP","20.000","Langtang","Multi Energy Dev","28o 09' 05\"","28o 09' 49\"","85o 20' 34\"","85o 22' 15\"","Rasuwa"),
+P("Siddhi Khola","10.000","Siddhi Khola","Siddhi Hydropower Co","26o 49' 39\"","26o 50' 43\"","88o 07' 54\"","88o 09' 50\"","Ilam"),
+P("Ruru Banchu-1","16.000","Rurubanchu Khola","Mount Nilgiri Hydropower","29o 05' 32\"","29o 06' 37\"","81o 45' 54\"","81o 48' 05\"","Kalikot"),
+P("ChulepuKhola HEP","8.520","Chulepu Khola","Chandeswari Mahadev","27o 28' 50\"","27o 31' 48\"","86o 15' 40\"","86o 18' 01\"","Ramechhap"),
+P("Chauri Khola","5.000","Chauri","Chauri Hydropower","27o 35' 33\"","27o 37' 22\"","85o 51' 49\"","85o 53' 22\"","Ramechhap"),
+P("Tanahu HEP","140.000","Seti Khola","Tanahu Hydropower Ltd","27o 55' 00\"","28o 00' 00\"","84o 04' 00\"","84o 17' 30\"","Tanahu"),
+P("Kaligandaki Koban","400.000","Kali Gandaki","Ambeshwor Engineering","28o 36' 15\"","28o 42' 00\"","83o 35' 00\"","83o 40' 21\"","Mustang"),
+P("Upper Nyasim Khola","43.000","Nyasem Khola","Sindhujwala Hydropower","27o 59' 30\"","28o 01' 10\"","85o 49' 10\"","85o 50' 30\"","Sindhupalchok"),
+P("Khimti II","48.800","Khimti Khola","Peoples Hydro Sahakari","27o 33' 07\"","27o 35' 13\"","86o 10' 00\"","86o 13' 50\"","Dolakha, Ramechhap"),
+P("Upper Lapche Khola","52.000","Lapche","Energy Venture","28o 03' 00\"","28o 06' 55\"","86o 08' 44\"","86o 11' 45\"","Dolakha"),
+P("Ankhu Khola","42.900","Ankhu Khola","Ankhu Hydropower","28o 04' 00\"","28o 07' 00\"","84o 58' 50\"","85o 01' 04\"","Dhading"),
+P("Sabha Khola-B HPP","15.100","Sabha Khola","Arbit Energy","27o 25' 28\"","27o 26' 06\"","87o 19' 58\"","87o 22' 26\"","Sankhuwasabha"),
+P("Tamakoshi V","99.800","Tama Koshi","Tamakoshi Hydropower Co","27o 45' 00\"","27o 49' 50\"","86o 10' 30\"","86o 14' 30\"","Dolakha"),
+P("Mewa Khola HEP","50.000","Mewa Khola","United Mewa Khola Hydropower","27o 24' 08\"","27o 26' 52\"","87o 36' 20\"","87o 37' 15\"","Taplejung"),
+P("Super Nyadi HEP","40.270","Nyadi","Siuri Nyadi Power","28o 21' 09\"","28o 24' 23\"","84o 26' 57\"","84o 30' 18\"","Lamjung"),
+P("Marsyangdi Besi","50.000","Marsyangdi","Divyajyoti Hydropower","28o 12' 00\"","28o 16' 00\"","84o 21' 15\"","84o 24' 40\"","Lamjung"),
+P("Upper Trishuli-1","216.000","Trishuli","Nepal Water & Energy Dev","28o 04' 27\"","28o 07' 42\"","85o 12' 40\"","85o 18' 03\"","Rasuwa"),
+P("Lapche Khola","160.000","Lapche","Nasa Hydropower Co","27o 58' 51\"","28o 02' 58\"","86o 10' 00\"","86o 12' 58\"","Dolakha"),
+P("Kasuwa Khola HPP","45.000","Kasuwa","Kasuwa Hydropower","27o 35' 01\"","27o 37' 39\"","87o 16' 00\"","87o 17' 56\"","Sankhuwasabha"),
+P("Super Trishuli","100.000","Trishuli","Blue Energy Ltd","27o 48' 41\"","27o 52' 56\"","84o 34' 00\"","84o 41' 06\"",""),
+P("Upper Tamor","285.000","Tamor","Tamor Energy P Ltd","27o 25' 19\"","27o 30' 15\"","87o 41' 40\"","87o 48' 03\"","Taplejung"),
+P("Tila-1 HEP","440.000","Tila","S C Power Co","29o 06' 00\"","29o 08' 40\"","81o 35' 00\"","81o 44' 38\"","Kalikot"),
+P("Tila-2 HEP","420.000","Tila","Urja Tila Power Co","29o 06' 00\"","29o 10' 00\"","81o 44' 38\"","81o 52' 00\"","Kalikot"),
+P("Super Aankhu Khola HEP","25.400","Ankhu Khola","Gorakshya Hydropower","28o 10' 00\"","28o 11' 44\"","85o 02' 56\"","85o 04' 45\"","Dhading"),
+P("Lower Manang Marsyangdi","139.200","Marsyangdi","Butwal Power Co","28o 29' 35\"","28o 32' 05\"","84o 19' 20\"","84o 21' 55\"","Manang"),
+P("Manang Marsyangdi","135.000","Marsyangdi","Manang Marsyangdi Hydropower","28o 32' 05\"","28o 33' 37\"","84o 15' 38\"","84o 20' 00\"","Manang"),
+P("Upper Marsyangdi 1","138.000","Marsyangdi","Upper Marsyangdi Hydropower Co","28o 19' 28\"","28o 22' 25\"","84o 23' 51\"","84o 25' 00\"","Lamjung"),
+P("Chameliya (Chhetigad)","85.000","Chameliya Khola","Grid Nepal Co","29o 47' 00\"","29o 50' 00\"","80o 48' 49\"","80o 53' 00\"","Darchula"),
+P("Kaligandaki Gorge","180.000","Kali Gandaki","Kaligandaki Gorge Hydropower","28o 31' 15\"","28o 36' 15\"","83o 37' 15\"","83o 40' 00\"","Myagdi"),
+P("Arun 3","900.000","Arun","Satluj Jal Vidyut Nigam","27o 30' 00\"","27o 35' 00\"","87o 12' 00\"","87o 20' 00\"","Sankhuwasabha"),
+P("Rasuwa Bhotekoshi","120.000","Bhote Koshi","Langtang Bhotekosi Hydropower","28o 10' 30\"","28o 14' 04\"","85o 20' 00\"","85o 22' 30\"","Rasuwa"),
+P("Upper Modi HPP Cascade","18.200","Modi Khola","Modi Jalvidhyut Co","28o 18' 45\"","28o 20' 32\"","83o 46' 11\"","83o 48' 00\"","Kaski"),
+P("Upper Ankhu Khola","38.000","Ankhu Khola","Dhading Ankhu Khola Hydro","28o 07' 00\"","28o 10' 00\"","85o 00' 00\"","85o 03' 30\"","Dhading"),
+P("Middle Mewa HPP","73.500","Mewa Khola","Mewa Developers","27o 26' 52\"","27o 30' 29\"","87o 36' 30\"","87o 38' 15\"","Taplejung"),
+P("Nupche Likhu HEP","57.500","Nupche, Likhu","Vision Energy and Power","27o 40' 37\"","27o 43' 37\"","86o 26' 30\"","86o 30' 30\"","Ramechhap"),
+P("Upper Myagdi-I HEP","53.500","Myagdi Khola","Upper Myagdi Hydropower","28o 27' 30\"","28o 31' 10\"","83o 20' 44\"","83o 23' 06\"","Myagdi"),
+P("Isuwa Khola HEP","97.200","Isuwa Khola","KBNR Isuwa Power","27o 34' 03\"","27o 37' 00\"","87o 11' 23\"","87o 14' 30\"","Sankhuwasabha"),
+P("Tamor Mewa","128.000","Tamor & Mewa","Spark Hydroelectric Co","27o 20' 00\"","27o 24' 08\"","87o 37' 15\"","87o 40' 00\"","Taplejung"),
+P("Myagdi Khola HEP","57.300","Myagdi Khola","Hydro Village Ltd","28o 34' 18\"","28o 37' 49\"","83o 21' 50\"","83o 25' 00\"","Myagdi"),
+P("Landruk Modi HEP","86.590","Modi","Annapurna Bidhyut Bikas","28o 24' 10\"","28o 29' 19\"","83o 49' 32\"","83o 53' 52\"",""),
+P("Sunigad","11.050","Suni Gad","Omega Energy Developer","29o 36' 10\"","29o 40' 00\"","81o 11' 46\"","81o 14' 16\"",""),
+P("Dudhkoshi-2 (Jaleswar) HPP","70.000","Dudh Koshi","Dudhkoshi Hydropower Nepal","27o 23' 52\"","27o 26' 30\"","86o 40' 00\"","86o 43' 36\"","Solukhumbu"),
+P("Mudi Khola HEP","14.700","Mudi Khola","Everest Energy","28o 31' 19\"","28o 34' 00\"","83o 19' 22\"","83o 21' 44\"","Myagdi"),
+P("Bhotekoshi 5 HEP","46.000","Bhotekoshi","Kalika Energy","27o 46' 05\"","27o 49' 08\"","85o 51' 49\"","85o 54' 14\"","Sindhupalchok"),
+P("Ruru Banchu Khola-2","12.000","Rurubanchu Khola","Ruru Hydroelectric Co","29o 05' 49\"","29o 06' 39\"","81o 44' 45\"","81o 45' 44\"","Kalikot"),
+P("Bajra Madi HEP","24.800","Madi Khola","Bajra Energy Ventures","28o 12' 30\"","28o 15' 30\"","84o 04' 00\"","84o 07' 30\"","Kaski"),
+P("Upper Trishuli-2 HPP","102.000","Trishuli","Hydrochina Corporation","28o 07' 43\"","28o 10' 00\"","85o 18' 04\"","85o 21' 09\"","Rasuwa"),
+P("Nyasim HEP","35.000","Nyasem Khola","Sita Hydropower Co","27o 57' 30\"","27o 59' 30\"","85o 47' 30\"","85o 49' 30\"","Sindhupalchok"),
+P("Upper Daraudi HEP","9.200","Daraudi","Green Gorkha Energy","28o 18' 03\"","28o 19' 14\"","84o 42' 11\"","84o 42' 54\"","Gorkha"),
+P("Lower Irkhuwa Khola","14.150","Irkhuwa Khola","Lower Irkhuwa Hydropower Co","27o 24' 28\"","27o 25' 24\"","87o 05' 57\"","87o 07' 44\"","Bhojpur"),
+P("Irkhuwa Khola-B HPP","15.524","Irkhuwa Khola","Barah Multi Power","27o 23' 47\"","27o 25' 16\"","87o 03' 52\"","87o 05' 56\"","Bhojpur"),
+P("Middle Kaligandaki","53.539","Kali Gandaki","Hydro Support","28o 28' 56\"","28o 31' 14\"","83o 38' 00\"","83o 40' 00\"","Myagdi"),
+P("Hewa A Small HEP","5.000","Hewa Khola","Habitat Power Co","27o 10' 40\"","27o 11' 38\"","87o 51' 00\"","87o 53' 15\"","Panchthar"),
+P("Daram Khola HEP","9.600","Daram","Daram Khola Hydro Energy","28o 11' 00\"","28o 12' 30\"","83o 19' 00\"","83o 21' 43\"","Baglung, Gulmi"),
+P("Sano Milti Khola SHP","3.000","Milti","Sano Milti Khola Hydropower","27o 29' 36\"","27o 30' 17\"","86o 03' 00\"","86o 04' 20\"","Dolakha, Ramechhap"),
+P("Lower Chirkhuwa","4.060","Chirkhuwa","L.C. Energy","27o 22' 00\"","27o 23' 31\"","87o 06' 32\"","87o 08' 30\"","Bhojpur"),
+P("Upper Khudi","26.000","Khudi","Super Khudi Hydropower","28o 18' 22\"","28o 21' 50\"","84o 18' 32\"","84o 20' 44\"","Lamjung"),
+P("Nyadi-Phidi HPP","21.400","Nyadi, Phidi","North Summit Hydro","28o 24' 27\"","28o 26' 12\"","84o 30' 10\"","84o 31' 43\"","Lamjung"),
+P("Garchyang Khola","6.600","Garchyang","Citizen Hydropower Co","28o 21' 37\"","28o 22' 46\"","84o 08' 45\"","84o 10' 10\"","Kaski"),
+P("Lower Khorunga","5.500","Khoranga Khola","IDS Energy","27o 07' 30\"","27o 09' 21\"","87o 32' 30\"","87o 34' 32\"","Terhathum"),
+P("Buku Khola","6.000","Buku","Apolo Hydropower","27o 30' 47\"","27o 31' 35\"","86o 20' 55\"","86o 22' 34\"","Okhaldhunga, Solukhumbu"),
+P("Liping Khola","16.260","Liping","Him River Power","27o 58' 11\"","27o 59' 20\"","85o 56' 30\"","85o 57' 44\"","Sindhupalchok"),
+P("Upper Piluwa Hills SHP","4.990","Piluwa, Tupuwa","Milke Jaljale Hydropower","27o 18' 08\"","27o 20' 00\"","87o 25' 46\"","87o 27' 55\"","Sankhuwasabha"),
+P("Midim 1 HEP","13.424","Midim Khola","Mount Rasuwa Hydropower","28o 14' 10\"","28o 17' 55\"","84o 15' 00\"","84o 18' 00\"","Lamjung"),
+P("Phalakhu Khola HPP","7.290","Phalankhu Khola","Rasuwa Hydropower Co","27o 58' 40\"","28o 00' 10\"","85o 15' 17\"","85o 16' 14\"","Rasuwa"),
+P("Phalakhu Khola HPP-2","14.700","Phalankhu Khola","Betrawati Hydroelectric Co","28o 00' 15\"","28o 02' 10\"","85o 16' 10\"","85o 19' 00\"","Rasuwa"),
+P("Lower Hewa Khola-A HPP","7.300","Hewa Khola","Panch Khapan Hydropower","27o 17' 48\"","27o 19' 10\"","87o 16' 22\"","87o 18' 59\"","Sankhuwasabha"),
+P("Likhu Khola HPP","30.000","Likhu Khola","P K Hydropower","27o 29' 10\"","27o 31' 07\"","86o 18' 00\"","86o 21' 44\"","Okhaldhunga, Ramechhap, Solukhumbu"),
+P("Middle Tara Khola SHP","1.700","Tara Khola","Madhya Tarakhola Hydropower","28o 19' 11\"","28o 19' 44\"","83o 22' 59\"","83o 24' 15\"","Baglung"),
+P("Upper Chauri Khola","6.000","Chauri","Himalayan Water Resources","27o 34' 18\"","27o 35' 55\"","85o 50' 05\"","85o 51' 49\"","Kavrepalanchok"),
+P("Tinau Khola HPP","3.440","Tinau","Nama Buddha Hydropower","27o 44' 45\"","27o 46' 00\"","83o 30' 12\"","83o 32' 00\"","Palpa"),
+P("Upper Irkhuwa HPP","14.500","Irkhuwa, Phedi","Aarati Power Co","27o 22' 58\"","27o 24' 17\"","87o 01' 44\"","87o 03' 51\"","Bhojpur"),
+P("Upper Maiwa HPP","17.850","Maiwa","Kang Hydropower Co","27o 22' 23\"","27o 24' 50\"","87o 30' 35\"","87o 33' 38\"","Taplejung"),
+P("Lower Balephi","20.000","Balephi","Sajha Power Co","27o 45' 39\"","27o 48' 23\"","85o 44' 44\"","85o 46' 41\"","Sindhupalchok"),
+P("Rauje Khola HPP","18.600","Rauje Khola","Hydro Connection","27o 37' 10\"","27o 38' 47\"","86o 40' 35\"","86o 42' 00\"","Solukhumbu"),
+P("Madya Super Daraundi HPP","10.000","Daraundi","Barpak Daraundi Hydropower","28o 11' 18\"","28o 13' 22\"","84o 42' 57\"","84o 44' 07\"","Gorkha"),
+P("Menchet Khola HPP","7.000","Menchet Khola","Ruby Valley Hydropower","28o 11' 00\"","28o 11' 43\"","85o 04' 45\"","85o 06' 37\"","Dhading"),
+P("Sangu Khola HPP","5.000","Sangu Khola","Kalinchowk Hydropower","27o 47' 13\"","27o 48' 15\"","86o 04' 00\"","86o 07' 03\"","Dolakha"),
+P("Upper Bhurundi Khola SHP","3.750","Bhurundi Khola","Ambe Hydropower","28o 19' 30\"","28o 20' 35\"","83o 44' 20\"","83o 45' 00\"","Kaski"),
+P("Pegu Khola SHP","4.350","Pegu","Bigu Hydropower Venture","27o 49' 22\"","27o 50' 18\"","86o 03' 22\"","86o 04' 59\"","Dolakha"),
+P("Jurimba Khola SHP","7.630","Jurimba","Jurimba Hydropower Co","27o 54' 18\"","27o 55' 28\"","85o 53' 26\"","85o 55' 18\"","Sindhupalchok"),
+P("Hidi Khola HEP","6.820","Hidi Khola","White Lotus Power","28o 22' 22\"","28o 23' 04\"","84o 29' 12\"","84o 31' 05\"","Lamjung"),
+P("Middle Tadi HPP","5.500","Tadi Khola","Dupcheshwor Mahadev Hydro","27o 57' 30\"","27o 57' 54\"","85o 24' 04\"","85o 25' 09\"","Nuwakot"),
+P("Saptang Khola HPP","2.500","Saptang","Saptang Hydropower","28o 00' 00\"","28o 00' 59\"","85o 05' 16\"","85o 07' 07\"","Nuwakot"),
+P("Lower Selang Khola","1.475","Selang","Sewa Hydro Ltd","27o 51' 20\"","27o 51' 48\"","85o 44' 05\"","85o 44' 57\"","Sindhupalchok"),
+P("Middle Daram Khola-A HPP","3.000","Daram","White Gold Multi Energy","28o 15' 54\"","28o 16' 44\"","83o 24' 30\"","83o 26' 22\"","Baglung"),
+P("Middle Daram Khola-B HPP","4.500","Daram","Milestone Hydropower","28o 14' 05\"","28o 15' 54\"","83o 24' 30\"","83o 26' 22\"","Baglung")
+],
+pp_lt1: [
+P("Syange Khola","0.183","Syange","Syange Vidyut Co Ltd","","","","","Lamjung"),
+P("Pati Khola","0.996","Pati","United Hydropower Company Pvt. Ltd.","","","","","Parbat"),
+P("Belkhu Khola","0.518","Belkhu Khola","Prime Hydropower Co Pvt Ltd","","","","","Dhading"),
+P("Upper Hadi Khola","0.990","Hadi","Centre for Power Dev & Services Pvt Ltd","","","","","Kathmandu"),
+P("Sali Nadi","0.232","Sali Nadi","Kathmandu Small Hydropower Systems Pvt Ltd","","","","","Kathmandu"),
+P("Phewa","1.000","Seti Khola","Nepal Electricity Authority","28o 10' 35\"","28o 12' 00\"","83o 57' 45\"","83o 59' 30\"","Kaski"),
+P("Seti-II","0.780","Seti Khola","Task Hydropower Co. Pvt. Ltd","28o 12' 34\"","28o 12' 50\"","84o 01' 13\"","84o 01' 49\"","Kaski"),
+P("Rairang","0.500","Rairang","Rairang Hydropower Development Company Pvt. Ltd","","","","","Dhading"),
+P("Sisne Khola","0.800","Sisne Khola","Gautam Budha Hydropower Development Company","27o 45' 00\"","27o 46' 45\"","83o 28' 15\"","83o 29' 15\"","Palpa"),
+P("Chhote khola","0.993","Chhote","Pashupati Environmental Engineering Company Pvt. Ltd.","28o 10' 00\"","28o 10' 41\"","84o 53' 15\"","84o 54' 03\"","Gorkha"),
+P("Feme khola","0.995","Pheme","Khoranga Khola Hydropower Development Company Pvt. Ltd.","27o 08' 07\"","27o 09' 36\"","87o 46' 55\"","87o 48' 13\"","Panchthar"),
+P("Lower Piluwa","0.990","Piluwa Khola","Baneshwor Hydropower P Ltd.","27o 15' 00\"","27o 16' 45\"","87o 18' 12\"","87o 19' 35\"","Sankhuwasabha"),
+P("Miya Khola","0.996","Miya","Sapsu Kalika Hydropower Co. Public Ltd.","27o 10' 24\"","27o 11' 30\"","86o 49' 22\"","86o 49' 51\"","Khotang"),
+P("Suspa Bukhari Khola","0.998","Suspa Bukhari Khola","Kutheli Bukhari Small Hydropower","27o 41' 40\"","27o 42' 40\"","86o 03' 14\"","86o 04' 16\"","Dolakha"),
+P("Jeuli Gad","0.996","Jeuli and Bauli","Rangunkhola Hydropower Pvt.Ltd.","29o 34' 50\"","29o 36' 25\"","81o 08' 38\"","81o 10' 00\"","Bajhang"),
+P("Thame Small HPP","0.630","Thame Khola","Khumbu Bijuli Company Pvt. Ltd.","27o 49' 15\"","27o 50' 00\"","86o 38' 37\"","86o 40' 40\"","Solukhumbu"),
+P("Jhankre Mini HPP","0.635","Jhakre Khola","Khimti Gramin Bidhyut Sahakari Sanstha Limited","27o 33' 49\"","27o 34' 10\"","86o 10' 57\"","86o 11' 28\"","Dolakha"),
+P("Ghatte Khola Small HPP","0.990","Ghatte Khola","Gaun Ghar Ujjyalo Small Hydropower Co Lt.","27o 53' 22\"","27o 53' 40\"","85o 44' 26\"","85o 45' 28\"","Sindhupalchok")
+],
+pp_gt1: [
+P("Khimti -I","60.000","Khimti Khola","Himal Power Limited","27o 28' 28\"","27o 33' 07\"","86o 06' 04\"","86o 15' 00\"","Dolakha, Ramechhap"),
+P("Kulekhani-II","32.000","Kulekhani","Nepal Electricity Authority","27o 30' 06\"","27o 32' 06\"","85o 02' 32\"","85o 08' 21\"","Makawanpur"),
+P("Trishuli","24.000","Trishuli","Nepal Electricity Authority","27o 55' 09\"","27o 58' 25\"","85o 08' 45\"","85o 11' 11\"","Nuwakot"),
+P("Gandak","15.000","Narayani","Nepal Electricity Authority","27o 25' 21\"","27o 28' 16\"","83o 47' 08\"","83o 56' 25\"","Nawalparasi"),
+P("Panauti","2.400","Roshi","Nepal Electricity Authority","27o 33' 00\"","27o 35' 21\"","85o 30' 20\"","85o 32' 35\"","Kabhrepalanchok"),
+P("Seti","1.500","Seti Khola","Nepal Electricity Authority","28o 13' 50\"","28o 15' 06\"","83o 57' 54\"","83o 59' 34\"","Kaski"),
+P("Marsyangdi","69.000","Marsyangdi","Nepal Electricity Authority","27o 52' 25\"","27o 56' 53\"","84o 25' 40\"","84o 32' 42\"","Tanahu"),
+P("Kulekhani-I","60.000","Kulekhani","Nepal Electricity Authority","27o 32' 06\"","27o 37' 48\"","85o 08' 21\"","85o 10' 50\"","Makawanpur"),
+P("Devighat","14.100","Trishuli","Nepal Electricity Authority","27o 53' 07\"","27o 55' 09\"","85o 07' 55\"","85o 08' 45\"","Nuwakot"),
+P("Sun Koshi","10.050","Sun Koshi","Nepal Electricity Authority","27o 45' 00\"","27o 46' 00\"","85o 50' 10\"","85o 52' 30\"","Sindhupalchok"),
+P("Tinau","1.024","Tinau","Nepal Electricity Authority","27o 43' 00\"","27o 44' 20\"","83o 27' 30\"","83o 28' 00\"","Palpa"),
+P("Tatopani","2.000","Tatopani","Nepal Electricity Authority","28o 31' 31\"","28o 32' 00\"","83o 39' 30\"","83o 40' 07\"","Myagdi"),
+P("Andhi Khola","9.400","Andhi Khola","Butwal Power Company","27o 55' 34\"","27o 57' 02\"","83o 40' 37\"","83o 41' 06\"","Syangja"),
+P("Jhimruk Khola","12.500","Jhimruk","Butwal Power Company","28o 04' 02\"","28o 04' 46\"","82o 48' 04\"","82o 49' 07\"","Pyuthan"),
+P("Puwa","6.200","Puwa","Nepal Electricity Authority","26o 52' 28\"","26o 54' 50\"","87o 54' 04\"","87o 55' 52\"","Ilam"),
+P("Modi Khola","14.800","Modi Khola","Nepal Electricity Authority","28o 15' 42\"","28o 17' 45\"","83o 43' 47\"","83o 45' 45\"","Parbat"),
+P("Kali Gandaki A","144.000","Kali Gandaki","Nepal Electricity Authority","27o 55' 00\"","28o 00' 52\"","83o 26' 12\"","83o 37' 20\"","Syangja"),
+P("Upper Bhotekoshi","45.000","Bhote Koshi","Bhotekoshi Power Company","27o 54' 40\"","27o 56' 42\"","85o 55' 13\"","85o 56' 55\"","Sindhupalchok"),
+P("Chilime","22.000","Chilime","Chilime Hydropower Company Limited","28o 09' 15\"","28o 11' 07\"","85o 17' 53\"","85o 20' 28\"","Rasuwa"),
+P("Indrawati -III","7.500","Indrawati Khola","National Hydropower Company Pvt. Ltd.","27o 51' 38\"","27o 53' 15\"","85o 35' 24\"","85o 37' 12\"","Sindhupalchok"),
+P("Madhya Marsyangdi","70.000","Marsyangdi","Nepal Electricity Authority","28o 08' 20\"","28o 11' 50\"","84o 24' 18\"","84o 26' 51\"","Lamjung"),
+P("Piluwa Khola","3.000","Piluwa Khola","Arun Valley Hydropower Development Company Pvt. Ltd.","27o 15' 45\"","27o 17' 05\"","87o 19' 35\"","87o 20' 56\"","Sankhuwasabha"),
+P("Sunkoshi Small","2.600","Sun Koshi","Sanima Hydripower Pvt.Ltd","27o 46' 00\"","27o 48' 00\"","85o 53' 00\"","85o 56' 00\"","Sindhupalchok"),
+P("Mailung Khola","5.000","Mailung Khola","Mailun Khola Hydropower Company Pvt. Ltd","28o 04' 03\"","28o 05' 00\"","85o 11' 26\"","85o 13' 07\"","Rasuwa"),
+P("Chaku Khola","3.000","Chaku","Laughing Buddha Power Nepal Ltd.","27o 52' 00\"","27o 53' 00\"","85o 54' 30\"","85o 56' 00\"","Sindhupalchok"),
+P("Khudi Khola","4.000","Khudi","Khudi hydropower limited","28o 16' 30\"","28o 18' 30\"","84o 19' 30\"","84o 21' 30\"","Lamjung"),
+P("Thoppal Khola","1.650","Thoppal","Thoppal Khola Hydropower Company","27o 49' 00\"","27o 51' 00\"","84o 50' 30\"","84o 53' 30\"","Dhading"),
+P("Chameliya Khola","30.000","Chameliya Khola","Nepal Electricity Authority","29o 41' 00\"","29o 44' 00\"","80o 38' 00\"","80o 42' 38\"","Darchula"),
+P("Mardi Khola","4.800","Mardi","Gandaki Hydropower Development Co. P. Ltd","28o 19' 10\"","28o 22' 14\"","83o 52' 55\"","83o 53' 30\"","Kaski"),
+P("Ridi Khola","2.400","Ridi","Ridi Power Co. Ltd.","27o 55' 30\"","27o 57' 00\"","83o 23' 30\"","83o 26' 30\"","Palpa"),
+P("Mai Khola","4.500","Mai Khola","Himal Dolkha Hydropower Co Ltd","26o 52' 36\"","26o 53' 36\"","87o 55' 47\"","87o 56' 38\"","Ilam"),
+P("Kule Khani Third","14.000","Kulekhani","Nepal Electricity Authority","27o 27' 30\"","27o 31' 00\"","85o 01' 30\"","85o 03' 30\"","Makawanpur"),
+P("Hewa khola","4.455","Hewa Khola","Barun Hydropower Development Co. Pvt. Ltd","27o 18' 54\"","27o 19' 33\"","87o 19' 00\"","87o 20' 44\"","Sankhuwasabha"),
+P("Lower Chaku Khola","1.800","Chaku","Laughing Buddha Power Nepal Pvt. Ltd","27o 52' 33\"","27o 53' 46\"","85o 54' 43\"","85o 55' 29\"","Sindhupalchok"),
+P("Sipring Khola","10.000","Sipring","Synergy Power Development P Ltd","27o 48' 38\"","27o 49' 39\"","86o 13' 47\"","86o 15' 18\"","Dolakha"),
+P("Lower Modi -1","10.000","Modi Khola","United Modi Hydropower Pvt. Ltd.","28o 13' 15\"","28o 14' 07\"","83o 42' 05\"","83o 43' 00\"","Parbat"),
+P("Bhairab Kund Khola","3.000","Bhairab Kund","Bhairabkund Hydropower Pvt. Ltd.","27o 55' 52\"","27o 56' 14\"","85o 55' 53\"","85o 56' 28\"","Sindhupalchok"),
+P("Siuri Khola","5.000","Siuri","Nyadi Group Pvt Ltd","28o 20' 24\"","28o 21' 00\"","84o 27' 41\"","84o 29' 23\"","Lamjung"),
+P("Ankhu Khola - 1","7.000","Ankhu Khola","Ankhu Khola Jalvidut Co. Ltd","28o 00' 00\"","28o 01' 30\"","84o 54' 00\"","84o 55' 55\"","Dhading"),
+P("Baramchi Khola HPP","4.200","Baramchi","Unique Hydel Pvt Ltd","27o 50' 11\"","27o 51' 30\"","85o 46' 38\"","85o 48' 15\"","Sindhupalchok"),
+P("Bijayapur-1","4.500","Bijayapur","Bhagawati Hydropower Development Company","28o 10' 37\"","28o 11' 26\"","84o 01' 31\"","84o 02' 26\"","Kaski"),
+P("Upper Madi","25.000","Madi Khola","Madi Power Pvt Ltd.","28o 15' 37\"","28o 17' 56\"","84o 04' 00\"","84o 06' 30\"","Kaski"),
+P("Upper Mai HP","12.000","Mai Khola","Mai Valley Hydropower P Ltd.","27o 01' 22\"","27o 03' 30\"","87o 56' 30\"","87o 58' 00\"","Ilam"),
+P("Mai","22.000","Mai Khola","Sanima Mai Hydropower Limited","26o 47' 21\"","26o 50' 00\"","87o 52' 00\"","87o 55' 00\"","Ilam"),
+P("Lower Modi Khola","20.000","Modi Khola","Modi Energy Pvt. Ltd","28o 14' 08\"","28o 16' 18\"","83o 42' 30\"","83o 44' 43\"","Parbat"),
+P("Phawa khola HP","5.000","Phawa Khola","Shiwani Hydropower Company","27o 16' 37\"","27o 19' 03\"","87o 45' 27\"","87o 46' 22\"","Taplejung"),
+P("Charnawati Khola HEP","3.520","Charnawati","Nepal Hydro Developer Pvt Ltd","27o 37' 50\"","27o 39' 20\"","86o 00' 58\"","86o 02' 23\"","Dolakha"),
+P("Upper Tamakoshi HPP","456.000","Tama Koshi","Upper Tamakoshi Hydropower Limited","27o 49' 00\"","27o 56' 40\"","86o 10' 00\"","86o 16' 00\"","Dolakha"),
+P("Upper Trishuli 3A","60.000","Trishuli","Nepal Electricity Authority","28o 01' 21\"","28o 04' 14\"","85o 11' 16\"","85o 12' 38\"","Rasuwa"),
+P("Jiri Khola SHP","2.400","Jiri Khola","Bojini Company (P.) Ltd","27o 35' 06\"","27o 36' 45\"","86o 13' 24\"","86o 14' 00\"","Dolakha"),
+P("Pikhuwa Khola","5.000","Pikhuwa","Eastern Hydropower P Ltd","27o 08' 50\"","27o 10' 33\"","87o 00' 41\"","87o 02' 03\"","Bhojpur"),
+P("Middle Chaku Khola","1.800","Chaku","Laughing Budha Power Nepal","27o 52' 20\"","27o 52' 50\"","85o 55' 45\"","85o 56' 00\"","Sindhupalchok"),
+P("Radhi Small","4.400","Radhi","Radhi Bidyut Co. Ltd","28o 23' 48\"","28o 24' 30\"","84o 24' 34\"","84o 25' 45\"","Lamjung"),
+P("Dordi Khola","27.000","Dordi","Himalaya Power Partner Pvt. Ltd","28o 10' 00\"","28o 13' 32\"","84o 26' 00\"","84o 28' 30\"","Lamjung"),
+P("Mristi Khola","42.000","Mristi","Mountain Energy Nepal Limited","28o 30' 00\"","28o 32' 17\"","83o 39' 10\"","83o 40' 42\"","Myagdi"),
+P("Tadi Khola (thaprek)","5.000","Tadi Khola","Aadi Shakti Bidhut Bikash Co. P. Ltd","27o 55' 00\"","27o 55' 56\"","85o 19' 15\"","85o 21' 08\"","Nuwakot"),
+P("Sanjen","42.500","Sanjen","Sanjen Jalvidyut Co.","28o 11' 00\"","28o 13' 00\"","85o 16' 30\"","85o 18' 15\"","Rasuwa"),
+P("Upper Chaku A","22.200","Chaku","Shiva Sri Hydropower Pvt. Ltd","27o 51' 31\"","27o 52' 31\"","85o 56' 00\"","85o 58' 06\"","Sindhupalchok"),
+P("Likhu-4","52.400","Likhu Khola","Green Ventures Ltd","27o 26' 39\"","27o 28' 40\"","86o 15' 00\"","86o 20' 00\"","Okhaldhunga, Ramechhap"),
+P("Upper Marsyangdi A","50.000","Marsyangdi","Sinohydro-Sagarmatha Power Company Pvt Ltd","28o 17' 07\"","28o 19' 28\"","84o 21' 55\"","84o 24' 10\"","Lamjung"),
+P("Thapa Khola","13.600","Thapa Khola","Mount Kailash Energy Co. Ltd","28o 42' 32\"","28o 44' 30\"","83o 36' 44\"","83o 38' 52\"","Mustang"),
+P("Daraundi A","6.000","Daraundi","Daraundi Kalika Hydro","28o 06' 29\"","28o 08' 13\"","84o 39' 43\"","84o 41' 33\"","Gorkha"),
+P("Jhyadi Khola","2.000","Jhyari Khola","Electrocom and Research Centre","27o 44' 30\"","27o 46' 35\"","85o 40' 15\"","85o 41' 02\"","Sindhupalchok"),
+P("Lower Khare","11.000","Khare","Universal Power Company P. Ltd","27o 45' 00\"","27o 45' 43\"","86o 11' 35\"","86o 13' 52\"","Dolakha"),
+P("Nau Gad Khola","8.500","Naugad","Api Power Company Pvt. Ltd","29o 41' 15\"","29o 43' 08\"","80o 36' 15\"","80o 36' 38\"","Darchula"),
+P("Upper Hugdi","5.000","Hugdi","Ruru Jalbidyut Pariyojana Pvt. Ltd","28o 05' 00\"","28o 06' 12\"","83o 23' 17\"","83o 25' 17\"","Gulmi"),
+P("Midim Khola","3.000","Midim Khola","Union Hydropower P.Ltd","28o 10' 53\"","28o 12' 00\"","84o 16' 42\"","84o 17' 30\"","Lamjung"),
+P("Upper Sanjen","14.800","Sanjen","Sanjen Jalvidhyut Co","28o 13' 00\"","28o 14' 25\"","85o 16' 30\"","85o 18' 15\"","Rasuwa"),
+P("Mai Cascade","7.000","Mai Khola","Sanima Mai Hydropower Limited","26o 45' 43\"","26o 47' 21\"","87o 52' 02\"","87o 53' 09\"","Ilam"),
+P("Hewa Khola A","14.900","Hewa Khola","Panchthar Power Company Pvt. Ltd.","27o 10' 09\"","27o 11' 33\"","87o 47' 30\"","87o 50' 58\"","Panchthar"),
+P("Rasuwagadhi","111.000","Bhote koshi","Rasuwagadhi Hydropower Company Ltd.","28o 14' 05\"","28o 16' 39\"","85o 21' 22\"","85o 23' 03\"","Rasuwa"),
+P("Upper Khimti","12.000","Khimti Khola","Himalaya Urja Bikas Co. Pvt. Ltd.","27o 39' 24\"","27o 41' 54\"","86o 19' 20\"","86o 21' 40\"","Ramechhap"),
+P("Namarjun Madi","12.000","Madi Khola","Himalayan Hydropower Pvt.Ltd","28o 17' 56\"","28o 19' 00\"","84o 05' 00\"","84o 06' 08\"","Kaski"),
+P("Upper Mailun Khola","14.300","Mailung Khola","Upper Mailung Khola Hydropower Limited.","28o 05' 56\"","28o 07' 13\"","85o 11' 00\"","85o 13' 00\"","Rasuwa"),
+P("Sabha Khola","3.300","Sabha Khola","Dibyaswari Hydropower P Ltd","27o 23' 19\"","27o 24' 13\"","87o 16' 23\"","87o 17' 35\"","Sankhuwasabha"),
+P("Dordi-1","12.000","Dordi","Dordi Khola Jalvidyut Company Limited","28o 13' 33\"","28o 15' 11\"","84o 26' 55\"","84o 28' 45\"","Lamjung"),
+P("Nyadi Khola","30.000","Nyadi","Nyadi Hydropower Limited","28o 19' 20\"","28o 21' 07\"","84o 25' 25\"","84o 28' 00\"","Lamjung"),
+P("Tungun - Thosne Khola","4.360","Tugun","Khani Khola Hydropower Company Ltd","27o 29' 15\"","27o 29' 50\"","85o 18' 20\"","85o 19' 53\"","Lalitpur"),
+P("Khani Khola","2.000","Khani Khola","Khani Khola Hydropower Company Ltd","27o 29' 10\"","27o 29' 44\"","85o 17' 02\"","85o 18' 20\"","Lalitpur"),
+P("Lower Tadi","4.993","Tadi Khola","Buddha Bhumi Nepal Hydropower Co. Pvt. ltd.","27o 55' 05\"","27o 55' 40\"","85o 21' 08\"","85o 22' 50\"","Nuwakot"),
+P("Jogmai Khola","7.600","Jogmai Khola","Sanvi Energy Pvt. Ltd.","26o 54' 40\"","26o 55' 24\"","88o 01' 09\"","88o 03' 20\"","Ilam"),
+P("Daram Khola-A","2.500","Daram","Sayapatri Hydropower Pvt. Ltd.","28o 16' 45\"","28o 17' 52\"","83o 24' 30\"","83o 25' 27\"","Baglung"),
+P("Upper Puwa-1","3.000","Puwa","Joshi Hydropower Co. P. Ltd","26o 59' 47\"","27o 00' 50\"","87o 52' 50\"","87o 54' 10\"","Ilam"),
+P("Gelun Khola HPP","3.200","Gelun","Gelun Khola Hydropower Company Pvt Ltd","27o 49' 30\"","27o 50' 40\"","85o 46' 30\"","85o 49' 15\"","Sindhupalchok"),
+P("Middle Modi","18.000","Modi Khola","Middle Modi Hydropower Limited","28o 17' 20\"","28o 18' 29\"","83o 45' 00\"","83o 47' 08\"","Parbat"),
+P("Sardi Khola","4.000","Sardi","Mandakini Hydropower Ltd.","28o 20' 00\"","28o 21' 07\"","83o 58' 30\"","84o 00' 35\"","Kaski"),
+P("Upper Mai -C","6.100","Mai Khola","Mai Valley Hydropower P.L.","27o 00' 00\"","27o 01' 21\"","87o 57' 37\"","87o 58' 09\"","Ilam"),
+P("Kabeli B - 1","25.000","Kabeli Khola","Arun Kabeli Power Limited.","27o 16' 23\"","27o 17' 00\"","87o 47' 00\"","87o 50' 10\"","Panchthar"),
+P("Lower Hewa","22.100","Hewa Khola","Mountain Hydro Nepal (P.) Ltd","27o 08' 42\"","27o 10' 40\"","87o 43' 20\"","87o 47' 12\"","Panchthar"),
+P("Mai Cascade HPP","8.000","Mai Khola","Himal Dolkha Hydropower Company Pvt Ltd","26o 50' 50\"","26o 52' 36\"","87o 54' 43\"","87o 56' 11\"","Ilam"),
+P("Chhandi Khola","2.000","Chhandi","Chhyandi Hydropower Co. P. Ltd","28o 15' 12\"","28o 16' 04\"","84o 28' 08\"","84o 29' 20\"","Lamjung"),
+P("Puwa Khola-1","4.000","Puwa","Puwa Khola - 1 Hydropower Pvt. Ltd","26o 55' 02\"","26o 56' 58\"","87o 53' 46\"","87o 55' 00\"","Ilam"),
+P("Madhya Bhotekoshi","102.000","Bhote koshi","Madhya Bhotekoshi Jalbidyut Company Ltd.","27o 49' 08\"","27o 53' 00\"","85o 51' 49\"","85o 54' 43\"","Sindhupalchok"),
+P("Rudi A","8.800","Rudi Khola","Bindhabasini Hydropower Developmwnt Company Pvt.Ltd","28o 13' 51\"","28o 16' 39\"","84o 11' 00\"","84o 13' 00\"","Kaski, Lamjung"),
+P("Ghalemdi Khola","5.000","Ghalemdi","Ghalemdi Hydro Limited","28o 31' 30\"","28o 32' 30\"","83o 40' 30\"","83o 42' 00\"","Myagdi"),
+P("Kapadigad","3.330","Kapadigad","Salmanidevi Hydropower Pvt Ltd","29o 00' 00\"","29o 01' 15\"","80o 45' 00\"","80o 47' 05\"","Doti"),
+P("Down Piluwa","10.300","Piluwa Khola","River Falls Hydropower Development P. Ltd.","27o 14' 30\"","27o 15' 00\"","87o 16' 00\"","87o 18' 10\"","Sankhuwasabha"),
+P("Madkyu Khola","13.000","Madkyu","Silkes Hydropower Pvt.Ltd","28o 21' 40\"","28o 22' 30\"","84o 07' 31\"","84o 08' 45\"","Kaski"),
+P("Chake Khola","2.830","Chake Khola","Garjang Upatyaka HP Company Limited","27o 37' 15\"","27o 38' 19\"","86o 18' 45\"","86o 21' 42\"","Ramechhap"),
+P("Super Dordi Kha HP","54.000","Dordi","Peoples Hydropower Company Pvt.Ltd.","28o 16' 20\"","28o 18' 43\"","84o 31' 00\"","84o 34' 10\"","Lamjung"),
+P("Solu HP","23.500","Solu Khola","Upper Solu Hydroelectric Company Pvt Ltd","27o 26' 42\"","27o 28' 48\"","86o 34' 06\"","86o 35' 00\"","Solukhumbu"),
+P("Lower Solu HP","82.000","Solu Khola","Solu Hydropower Ltd","27o 24' 49\"","27o 26' 41\"","86o 34' 31\"","86o 37' 34\"","Solukhumbu"),
+P("Upper Dordi A HEP","25.000","Dordi","Liberty Energy Hydropower Pvt. Ltd.","28o 15' 00\"","28o 16' 20\"","84o 28' 46\"","84o 31' 59\"","Lamjung"),
+P("Maya Khola HP","14.900","Maya","Maya Khola Hydropower Company Ltd","27o 13' 40\"","27o 15' 45\"","87o 18' 33\"","87o 22' 26\"","Sankhuwasabha"),
+P("Dwari Khola SHP","3.750","Dwari","Bhugol Energy Development Company Pvt Ltd","28o 55' 00\"","28o 56' 48\"","81o 48' 56\"","81o 50' 29\"",""),
+P("Bagmati Nadi","22.000","Bagmati","Mandu Hydropower Ltd.","27o 30' 21\"","27o 32' 30\"","85o 13' 43\"","85o 15' 20\"","Makawanpur"),
+P("Molun Khola SHP","7.000","Molun","Molun Hydropower Co. Pvt. Ltd","27o 20' 00\"","27o 21' 20\"","86o 25' 42\"","86o 26' 19\"","Okhaldhunga"),
+P("Solu Khola (Dudha Koshi)","86.000","Solu Khola","Sahas Urja Limited","27o 21' 53\"","27o 25' 15\"","86o 37' 35\"","86o 41' 15\"","Solukhumbu"),
+P("Upper Khimti II","7.000","Khimti Khola","Himalaya Urja Bikash Company Limited","27o 38' 20\"","27o 39' 55\"","86o 18' 10\"","86o 20' 10\"","Ramechhap"),
+P("Upper Hewa HPP","8.500","Hewa Khola","Upper Hewa Khola Hydropower Company Pvt Ltd","27o 19' 34\"","27o 20' 55\"","87o 20' 45\"","87o 22' 30\"","Sankhuwasabha"),
+P("Suri Khola","7.000","Suri","Suri Khola Hydropower Pvt Ltd","27o 44' 10\"","27o 45' 14\"","86o 12' 50\"","86o 15' 10\"","Dolakha"),
+P("Rukum gad","5.000","Rukum Gad","Rapti Hydro and General Construction Pvt. Ltd.","28o 35' 36\"","28o 36' 50\"","82o 37' 30\"","82o 39' 01\"","Rukum"),
+P("Ghar Khola","14.000","Ghar","Myagdi Hydropower Ltd.","28o 27' 00\"","28o 29' 05\"","83o 38' 00\"","83o 40' 20\"","Myagdi"),
+P("Ghatte Khola","5.000","Ghatte Khola","Mankamana Engineering HP","27o 46' 25\"","27o 47' 14\"","86o 17' 00\"","86o 18' 35\"","Dolakha"),
+P("Iwa Khola","9.900","Iwa Khola","Ridi Power Company Ltd.","27o 16' 30\"","27o 17' 20\"","87o 50' 05\"","87o 51' 52\"","Taplejung"),
+P("Theule Khola HPP","1.500","Theule","Barahi Hydropower Pvt Ltd","28o 10' 20\"","28o 11' 10\"","83o 36' 51\"","83o 38' 25\"","Baglung"),
+P("Upper Tadi","11.000","Tadi Khola","Surya Kund Hydro Electric Pvt. Ltd.","27o 57' 32\"","27o 58' 31\"","85o 25' 01\"","85o 27' 00\"","Nuwakot"),
+P("Likhu -1","77.000","Likhu Khola","Pan Himay Energy Ltd","27o 36' 00\"","27o 40' 35\"","86o 26' 00\"","86o 27' 45\"","Ramechhap"),
+P("Likhu -2","55.000","Likhu Khola","Global Hydropower Associate Ltd","27o 34' 03\"","27o 36' 26\"","86o 22' 43\"","86o 26' 00\"","Ramechhap, Solukhumbu"),
+P("Likhu Khola A","51.000","Likhu Khola","Numbur Himalaya Hydropower Ltd","27o 31' 19\"","27o 34' 02\"","86o 21' 30\"","86o 23' 05\"","Solukhumbu"),
+P("Upper Piluwa Khola-2 SHP","4.720","Piluwa Khola","Menchhiyam Hydropower P Ltd.","27o 17' 40\"","27o 18' 01\"","87o 23' 18\"","87o 24' 21\"","Sankhuwasabha"),
+P("Singati Khola HP","25.000","Singati","Singati Hydro Energy Pvt. Ltd.","27o 44' 00\"","27o 47' 17\"","86o 07' 05\"","86o 09' 55\"","Dolakha"),
+P("Kalanga","15.330","Kalanga Gad","Kalanga Hydropower P Ltd","29o 30' 41\"","29o 34' 12\"","80o 50' 45\"","80o 54' 45\"","Bajhang"),
+P("Upper Kalangad","38.460","Kalanga Gad","Sani Gad Hydro pvt. Ltd","29o 34' 43\"","29o 38' 37\"","80o 52' 30\"","80o 57' 36\"","Bajhang"),
+P("Sanigad","10.700","Sani Gad","Bungal Hydro Ltd","29o 36' 15\"","29o 39' 40\"","80o 49' 25\"","80o 51' 50\"","Bajhang"),
+P("Lower Likhu","28.100","Likhu Khola","Swaita Ganga Hydropower and Construction Pvt. Ltd.","27o 23' 23\"","27o 25' 50\"","86o 13' 17\"","86o 15' 38\"","Okhaldhunga, Ramechhap"),
+P("Taksar Pikhuwa","8.000","Pikhuwa","Taksar Pikhuwa Khola Hydropower Ltd.","27o 07' 00\"","27o 08' 50\"","87o 01' 40\"","87o 04' 15\"","Bhojpur"),
+P("Sanjen Khola","78.000","Sanjen","Sala Sungi P Ltd","28o 14' 26\"","28o 17' 11\"","85o 15' 00\"","85o 18' 21\"","Rasuwa"),
+P("Upper Balephi A","36.000","Balephi","Balephi Hydropower Ltd.","27o 53' 45\"","27o 57' 00\"","85o 45' 30\"","85o 47' 40\"","Sindhupalchok"),
+P("Bijaypur Khola-2 HPP","4.500","Bijaypur","Civil hydropower company","28o 09' 10\"","28o 10' 37\"","84o 02' 00\"","84o 02' 36\"","Kaski"),
+P("Upper Khorunga HPP","7.500","Khoranga Khola","Terhathum Power Company Pvt. Ltd.","27o 11' 48\"","27o 13' 59\"","87o 31' 20\"","87o 32' 30\"","Terhathum"),
+P("Upper Solu Khola HPP","19.800","Solu Khola","Beni Hydropower Project","27o 31' 15\"","27o 32' 57\"","86o 34' 27\"","86o 35' 19\"","Solukhumbu"),
+P("Makari gad","10.000","Makari gad","Makarigad Hydropower Pvt. Ltd","29o 46' 54\"","29o 48' 03\"","80o 50' 33\"","80o 52' 30\"","Darchula"),
+P("Yambaling Khola","7.271","Yambling","Yambaling Hydropower Ltd.","27o 56' 13\"","27o 57' 23\"","85o 47' 25\"","85o 50' 00\"","Sindhupalchok"),
+P("Rahughat Mangale","37.000","Rahughat","Tundi Power Company P.Ltd.","28o 28' 30\"","28o 31' 50\"","83o 30' 00\"","83o 31' 32\"","Myagdi"),
+P("Upper Naugad Gad HP","8.000","Naugad","Api Power Company Ltd.","29o 43' 25\"","29o 44' 18\"","80o 36' 26\"","80o 39' 48\"","Darchula"),
+P("Upper Mardi HP","7.000","Mardi","United Idimardi and R.B. Hydropower Pvt Ltd","28o 22' 16\"","28o 24' 10\"","83o 52' 03\"","83o 54' 30\"","Kaski"),
+P("Upper Chirkhuwa Khola","4.700","Chirkhuwa","Chirkhuwa Hydropower Company Pvt td","27o 21' 23\"","27o 22' 30\"","87o 04' 48\"","87o 06' 32\"","Bhojpur"),
+P("Rawa Khola","3.000","Rawa Khola","Rawa Energy Development Pvt Ltd","27o 20' 28\"","27o 21' 35\"","86o 50' 38\"","86o 51' 33\"","Khotang"),
+P("Super Mai HP","7.800","Mai Khola","Supermai Hydropower Pvt.Ltd.","26o 56' 27\"","26o 58' 00\"","87o 56' 30\"","87o 57' 47\"","Ilam"),
+P("Super Madi","44.000","Madi Khola","Himal Hydro and General Construction Ltd.","28o 19' 02\"","28o 21' 39\"","84o 04' 45\"","84o 08' 34\"","Kaski"),
+P("Upper Syange Khola SHP","2.400","Syange","Upper Syange Hydropower Pvt. Ltd.","28o 23' 05\"","28o 23' 37\"","84o 22' 48\"","84o 23' 54\"","Lamjung"),
+P("Middle Tamor","73.000","Tamor","Sanima Middle Tamor Hydropower Ltd","27o 23' 29\"","27o 25' 19\"","87o 40' 01\"","87o 42' 40\"","Taplejung"),
+P("Rudi Khola-B HP","6.600","Rudi Khola","Bindhyabasini Hydropower Development Co. Pvt Ltd","28o 16' 39\"","28o 17' 50\"","84o 11' 00\"","84o 13' 00\"","Kaski, Lamjung"),
+P("Lankhuwa Khola","5.000","Lankhuwa","Sabhapokhari Hydropower Ltd.","27o 25' 25\"","27o 26' 50\"","87o 17' 00\"","87o 18' 30\"","Sankhuwasabha"),
+P("Nilgiri Khola","38.000","Nilgiri","Nilgiri Khola Hydropower Company Pvt. Ltd.","28o 34' 37\"","28o 36' 00\"","83o 40' 00\"","83o 43' 00\"","Myagdi"),
+P("Buku-Kapati HP","5.000","Buku","Him Star Urja Company Ltd.","27o 30' 00\"","27o 31' 20\"","86o 22' 34\"","86o 24' 10\"","Okhaldhunga, Solukhumbu"),
+P("Seti Khola HPP","3.500","Seti Khola","Parbat Paiyu Khola Hydropower Company","28o 00' 37\"","28o 02' 05\"","83o 36' 45\"","83o 37' 30\"","Parbat"),
+P("Padam Khola SHP","4.800","Padam Khola","Dolti Power Company P. Ltd","28o 54' 02\"","28o 55' 00\"","81o 49' 22\"","81o 51' 19\"","Dailekh"),
+P("Sapsup Khola Small HEP","7.151","Sapsup Khola","Three Star Hydro Power Pvt.Ltd.","27o 06' 31\"","27o 08' 34\"","86o 44' 20\"","86o 45' 23\"","Khotang"),
+P("Richet Khola SHP","5.000","Richet","Richet Jalbidhyut Company Pvt. Ltd.","28o 10' 10\"","28o 10' 55\"","84o 54' 58\"","84o 55' 51\"","Gorkha"),
+P("Rele Khola","6.000","Rele Khola","Hym Consult Ltd.","28o 30' 24\"","28o 32' 00\"","83o 40' 43\"","83o 42' 00\"","Myagdi"),
+P("Super Mai-A HPP","9.600","Mai Khola","Sagarmatha Jalbidhyut Company P.Ltd.","26o 58' 08\"","26o 59' 59\"","87o 57' 36\"","87o 58' 26\"","Ilam"),
+P("Upper Gaddi Gad","1.550","Gaddi Gad","Shaileshwari Power Nepal Ltd.","29o 16' 41\"","29o 17' 23\"","81o 03' 25\"","81o 05' 00\"","Doti"),
+P("Mai Beni HPP","9.510","Mai Khola","Samling Power company Pvt.Ltd","26o 53' 09\"","26o 55' 41\"","87o 56' 38\"","87o 57' 30\"","Ilam"),
+P("Upper Chhyandi Small HPP","4.000","Chhyangdi","Chhyandi Hysropower LTD","28o 16' 05\"","28o 17' 46\"","84o 28' 38\"","84o 29' 57\"","Lamjung"),
+P("Upper Phawa HPP","5.800","Phawa Khola","Unitech Hydropower Company Ltd.","27o 19' 04\"","27o 21' 02\"","87o 46' 05\"","87o 48' 12\"","Taplejung"),
+P("Puwa II HP","4.960","Puwa","Peoples Power Ltd","26o 57' 14\"","26o 59' 24\"","87o 53' 49\"","87o 54' 34\"","Ilam"),
+P("Nilgiri Khola-II cascade","71.000","Nilgiri","Nilgirikhola Hydropower Company Limited","28o 32' 17\"","28o 34' 37\"","83o 40' 00\"","83o 43' 00\"","Myagdi"),
+P("Upper Lohore SHP","4.000","Lohore Khola","Upper Lohore Khola Hydropower Company. Pvt. Ltd","28o 56' 01\"","28o 57' 21\"","81o 48' 13\"","81o 48' 40\"","Dailekh"),
+P("Super Mai Khola Cascade HPP","3.000","Mai Khola","Mai Khola Hydropower Pvt.Ltd.","26o 55' 41\"","26o 56' 27\"","87o 56' 34\"","87o 57' 13\"","Ilam"),
+P("Upper Rahughat","48.500","Rahughat","Tudi Power Company Pvt.Ltd","28o 25' 46\"","28o 28' 30\"","83o 30' 00\"","83o 31' 50\"","Myagdi"),
+P("Super Hewa HPP","6.000","Hewa Khola","Super Hewa Power Co. Ltd.","27o 20' 55\"","27o 22' 15\"","87o 22' 25\"","87o 24' 22\"","Sankhuwasabha"),
+P("Upper Richet Khola SHP","2.000","Richet","Upper Richet Hydropower Pvt. Ltd.","28o 10' 56\"","28o 11' 53\"","84o 55' 52\"","84o 56' 49\"","Gorkha"),
+P("Lower Jogmai Khola HPP","6.200","Jogmai Khola","Asian Hydropower Pvt. Ltd","26o 53' 00\"","26o 53' 56\"","87o 57' 26\"","87o 59' 50\"","Ilam"),
+P("Upper Suri Khola HPP","7.000","Hulak,Kolung","Makar Jitumaya Hudropower Pvt.Ltd.","27o 43' 30\"","27o 44' 30\"","86o 15' 10\"","86o 17' 00\"","Dolakha"),
+P("Upper Midim Khola SHP","7.500","Midim Khola","Bhujung Hydro Power Ltd.","28o 19' 01\"","28o 20' 50\"","84o 14' 40\"","84o 15' 54\"","Lamjung"),
+P("Upper Chameliya HP","40.000","Chameliya Khola","Api Power Co. Ltd","29o 44' 20\"","29o 46' 57\"","80o 46' 50\"","80o 49' 12\"","Darchula"),
+P("Kabeli B1 Cascade HPP","9.940","Kabeli Khola","Arun Valley Hydropower Development Company Ltd.","27o 16' 02\"","27o 16' 50\"","87o 45' 51\"","87o 47' 00\"","Panchthar"),
+P("Sagu Khola HEP","20.000","Sangu Khola","Him Parbat Hydropower Pvt. Ltd.","27o 47' 18\"","27o 49' 49\"","86o 05' 35\"","86o 07' 20\"","Dolakha"),
+P("Chepe Khola Small HEP","8.630","Chepe Khola","Aashutosh Investment Pvt. Ltd.","28o 10' 39\"","28o 12' 55\"","84o 37' 43\"","84o 39' 05\"","Gorkha, Lamjung"),
+P("Dudhkunda Khola HEP","12.000","Solu Khola","Mount Everest Power Development P.Ltd.","27o 35' 10\"","27o 37' 05\"","86o 35' 52\"","86o 36' 48\"","Solukhumbu"),
+P("Upper Machha Khola HEP","4.550","Machha Khola","Bikash Hydropower Company Pvt. Ltd.","28o 12' 33\"","28o 13' 20\"","84o 48' 27\"","84o 49' 27\"","Gorkha"),
+P("Bhim Khola Small HEP","4.960","Bhim Khola","Shikhar Power Development Pvt.Ltd.","28o 17' 05\"","28o 17' 42\"","83o 12' 54\"","83o 14' 40\"","Baglung"),
+P("Jogmai Cascade","5.200","Jogmai Khola","Sanvi Energy Pvt. Ltd.","26o 53' 47\"","26o 54' 52\"","87o 59' 50\"","88o 01' 09\"","Ilam"),
+P("Sagu khola 1 HPP","5.500","Sagu","Him Parbat Hydropower Pvt. Ltd","27o 49' 49\"","27o 50' 39\"","86o 05' 48\"","86o 06' 40\"","Dolakha"),
+P("Thulo Khola HP","21.300","Thulo Khola","Samyukta Urja Ltd.","28o 32' 46\"","28o 34' 56\"","83o 31' 00\"","83o 33' 00\"","Myagdi"),
+P("Chepe Khola HEP","7.000","Chepe Khola","Champawati Hydro Power P.Ltd","28o 07' 10\"","28o 08' 23\"","84o 33' 06\"","84o 35' 00\"","Gorkha"),
+P("Madme Khola HPP","24.000","Madme Khola","Madme Khola Hydropower Ltd.","28o 25' 30\"","28o 26' 20\"","84o 07' 04\"","84o 09' 12\"","Kaski"),
+P("Seti Khola HPP","25.000","Seti Khola","Vision Lumbini Urja Company Limited.","28o 18' 40\"","28o 22' 12\"","83o 57' 15\"","83o 58' 30\"","Kaski"),
+P("Karuwa Seti HEP","32.000","Seti","Jhyamolongma Hydropower Development Company Pvt. Ltd.","28o 22' 12\"","28o 24' 30\"","83o 57' 50\"","83o 59' 30\"","Kaski"),
+P("Upper Piluwa 3 HPP","4.950","Piluwa Khola","Mabilung Energy.Ltd","27o 17' 42\"","27o 18' 04\"","87o 24' 22\"","87o 25' 30\"","Sankhuwasabha"),
+P("Mid Solu Khola HEP","9.500","Solu Khola","Mid Solu Hydropower Ltd.","27o 29' 16\"","27o 31' 15\"","86o 34' 00\"","86o 35' 05\"","Solukhumbu"),
+P("Sunigad HEP","11.050","Suni Gad","Omega Energy Developer Pvt. Ltd","29o 36' 10\"","29o 40' 00\"","81o 11' 46\"","81o 14' 16\"","Bajhang"),
+P("Upper Ingwa Khola","9.700","Ingwa","Ingwa Hydopower Ltd.","27o 16' 41\"","27o 17' 20\"","87o 53' 03\"","87o 55' 20\"","Taplejung"),
+P("Super Chepe HEP","9.050","Chepe Khola","Ridge Line Energy Pvt. Ltd","28o 13' 00\"","28o 15' 00\"","84o 37' 55\"","84o 39' 08\"","Gorkha, Lamjung"),
+P("Super Kabeli Khola A HEP","13.500","Kabeli Khola","Snow River Ltd","27o 25' 45\"","27o 27' 45\"","87o 54' 02\"","87o 55' 40\"","Taplejung"),
+P("Super Kabeli Khola HEP","12.000","Kabeli Khola","Hilton Hydro Energy Pvt. Ltd.","27o 25' 09\"","27o 26' 19\"","87o 52' 48\"","87o 54' 17\"","Taplejung"),
+P("Kabeli-3 Cascade HEP","21.930","Kabeli","Kabeli Hydropower Company Ltd","27o 22' 40\"","27o 25' 16\"","87o 50' 58\"","87o 53' 24\"","Taplejung")
+],
+gon_studied: [
+P("Beni Kaligandaki","50.530","Kali Gandaki","","28o 18' 15\"","28o 22' 00\"","83o 33' 50\"","83o 36' 30\"","Malika (Baglung) Ratnechaur,Jyamrukot,Dhatan,Arthunge (Myagdi) Mallaj,Salija,Dhairing (Parbat)"),
+P("Bheri Khola","4.100","Bheri Khola","","29o 07' 53\"","29o 13' 07\"","81o 55' 58\"","82o 05' 18\"","Tamti (Jumla)"),
+P("Bheri-Babai Diversion (DWRI)","48.000","Bheri","","28o 20' 10\"","28o 29' 45\"","81o 18' 50\"","81o 52' 26\"","BirendraNagar N.P. (Surkhet)"),
+P("Budhi Gandaki Storage","1200.000","Budhi Gandaki","","27o 48' 30\"","28o 07' 30\"","84o 42' 30\"","84o 56' 00\"","Budhathum,Chainpur,Khari,Maidi,Salyantar,Salang (Dhading) Namjung,Dhawa,Darbhung,Borlang,Ghyalchok,Tandrang (Gorkha)"),
+P("Budhi Ganga","20.000","Budhi Ganga","","29o 15' 30\"","29o 18' 35\"","81o 13' 47\"","81o 17' 50\"","Babala,Hatikot,Kushkot (Achham) Barhabise (Bajura)"),
+P("Budhi Ganga Small","10.850","Budhi Ganga","","29o 20' 30\"","29o 24' 00\"","81o 19' 15\"","81o 23' 45\"","(Bajura)"),
+P("Dotigad","2.520","Doti Gad","","29o 17' 37\"","29o 18' 20\"","80o 29' 06\"","80o 30' 30\"","Bagarkot (Dadeldhura)"),
+P("Dudh Koshi-IV","47.000","Dudh Koshi","","27o 27' 00\"","27o 29' 46\"","86o 41' 00\"","86o 44' 20\"","(Solukhumbu)"),
+P("Humla Karnali Hydropower Project","61.020","Karnali","","30o 03' 12\"","30o 06' 06\"","81o 31' 07\"","81o 36' 05\"","Muchu (Humla)"),
+P("Inkhu","21.400","Inkhu","","27o 29' 15\"","27o 31' 42\"","86o 44' 00\"","86o 45' 45\"","Baku (Solukhumbu)"),
+P("Jawa Khola","15.250","Jawa Khola","","29o 16' 26\"","29o 19' 01\"","82o 12' 21\"","82o 16' 34\"","Chhumchaur,Chandan Nath,Dillichaur,Garjyangkot,Patmara,Patarasi (Jumla)"),
+P("Jugada Budhiganga HPP","15.500","Budhi Ganga","","29o 24' 00\"","29o 28' 30\"","81o 23' 45\"","81o 28' 27\"",""),
+P("Kankai Multipurpose Project","60.000","Kankai","","26o 40' 30\"","26o 49' 36\"","87o 45' 49\"","87o 55' 42\"",""),
+P("Kawadi Khola","30.000","Kawadi Khola","","29o 45' 00\"","29o 48' 18\"","81o 43' 00\"","81o 45' 00\"","Maila (Humla)"),
+P("Kawadi Khola 1","33.300","Kawadi Khola","","29o 41' 35\"","29o 44' 59\"","81o 41' 00\"","81o 45' 00\"",""),
+P("Kokhajor Storage HEP","63.000","Kokhajor Khola","","27o 15' 48\"","27o 22' 05\"","85o 25' 45\"","85o 37' 40\"","Faparbari,Raigaun (Makawanpur) Mahendrajhayadi,Kapilakot (Sindhuli)"),
+P("Loti Karnali (Darma)","49.500","Darma Khola","","29o 44' 30\"","29o 49' 13\"","82o 03' 18\"","82o 05' 36\"","Mimi (Humla)"),
+P("Lower Hongu Khola","30.200","Hongu Khola","","27o 27' 00\"","27o 28' 30\"","86o 43' 45\"","86o 46' 00\"","(Solukhumbu)"),
+P("Lungri Khola","6.000","Lungri","","28o 14' 52\"","28o 18' 30\"","82o 43' 00\"","82o 47' 45\"","Harjang (Rolpa)"),
+P("Maiwa Khola","12.504","Maiwa","","27o 21' 00\"","27o 22' 37\"","87o 33' 58\"","87o 37' 37\"","(Taplejung)"),
+P("Middle Inkhu Khola","27.900","Inkhu","","27o 31' 42\"","27o 34' 00\"","86o 45' 00\"","86o 47' 00\"","(Solukhumbu)"),
+P("Myagdi Khola","15.200","Myagdi Khola","","28o 18' 45\"","28o 22' 00\"","83o 30' 00\"","83o 35' 30\"","Devisthan (Myagdi)"),
+P("Naumure Storage Project","281.040","west rapti","","27o 43' 00\"","28o 03' 45\"","82o 45' 00\"","83o 02' 30\"",""),
+P("Nyaurigad","4.015","Nyauri Gad","","29o 23' 00\"","29o 24' 30\"","82o 08' 30\"","82o 11' 00\"","Buvramadichaur (Jumla)"),
+P("Rupagad HPP","8.625","Rup Gad","","28o 56' 12\"","29o 00' 02\"","82o 49' 10\"","82o 52' 11\"",""),
+P("Sankuwa Khola 1","40.820","Sankuwa","","27o 28' 44\"","27o 32' 45\"","87o 04' 00\"","87o 06' 04\"","Bala,Tamku (Sankhuwasabha)"),
+P("Saru Khola HPP","12.300","Saru Khola","","28o 45' 20\"","28o 51' 18\"","82o 03' 47\"","82o 10' 00\"",""),
+P("Sharada Babai Storage HPP","93.000","Sharada","","28o 15' 00\"","28o 20' 00\"","82o 00' 00\"","82o 07' 30\"",""),
+P("SR-06 Storage","309.000","West Seti","","28o 58' 00\"","29o 16' 00\"","80o 55' 30\"","81o 12' 30\"",""),
+P("Sunkoshi 2","978.000","Sun Koshi","","27o 14' 00\"","27o 29' 30\"","85o 47' 30\"","86o 10' 20\"","Bahun Tilpung (Sindhuli)"),
+P("Upper Chameliya","53.850","Chameliya Khola","","29o 51' 16\"","29o 54' 30\"","80o 53' 43\"","80o 57' 30\"","(Darchula)"),
+P("Upper Jhimruk Storage Project","100.000","Jhimruk","","28o 07' 30\"","28o 12' 30\"","82o 52' 30\"","83o 00' 00\"","")
+],
+gon_under_study: [
+P("Badigad","7.000","Badigad","","28o 11' 48\"","28o 12' 33\"","83o 13' 37\"","83o 17' 01\"",""),
+P("Bharbung HEP","337.100","Burbang","","28o 50' 45\"","28o 55' 45\"","83o 02' 30\"","83o 22' 15\"","(Dolpa)"),
+P("Bheri-2 HEP","256.000","Bheri","","28o 46' 45\"","28o 52' 00\"","82o 18' 45\"","82o 26' 40\"","Khagenakot (Jajarkot)"),
+P("Chera 1 Storage HPP","176.000","Chera","","28o 43' 30\"","28o 48' 17\"","81o 57' 49\"","82o 07' 25\"",""),
+P("Chhati Gad (Reserved)","32.000","Chhati Gad","","29o 48' 20\"","29o 50' 00\"","80o 53' 10\"","80o 55' 00\"","Khandeswori (Darchula)"),
+P("Dadagau Khalanga Bheri HEP","97.430","Bheri","","28o 41' 25\"","28o 47' 20\"","82o 15' 00\"","82o 18' 44\"","Khalanga,Dandagaun (Jajarkot) Aathbis Danda,Ghetma,Garayala,Purtim Kanda (Rukum)"),
+P("Ghatganga","43.500","Ghat Ganga","","29o 45' 36\"","29o 48' 32\"","81o 23' 52\"","81o 28' 03\"",""),
+P("Ghunsa Khola","78.000","Ghunsa Khola","","27o 39' 30\"","27o 55' 25\"","87o 48' 20\"","88o 22' 15\"","(Taplejung)"),
+P("Hadi Khola (Reserved)","50.000","Hadi Khola","","27o 54' 15\"","27o 56' 36\"","85o 37' 30\"","85o 41' 20\"",""),
+P("Hima Nadi","8.000","Hima Nadi","","29o 24' 00\"","29o 25' 50\"","82o 01' 40\"","82o 05' 50\"",""),
+P("Humla Karnali-Cascade","675.000","Karnali","","29o 52' 48\"","30o 07' 15\"","81o 30' 00\"","81o 53' 26\"","(Humla)"),
+P("Kaligandaki 2 Storage HEP","650.000","Kaligandaki","","27o 47' 04\"","27o 55' 40\"","83o 37' 20\"","84o 19' 24\"",""),
+P("Kaligandaki Storage HEP","640.000","Kaligandaki","","28o 00' 00\"","28o 17' 30\"","83o 32' 00\"","83o 43' 30\"",""),
+P("Karnali St-1 (Reserved)","184.000","Karnali","","29o 05' 00\"","29o 11' 28\"","81o 30' 00\"","81o 37' 40\"","(Kalikot)"),
+P("Khimti Shivalaya Storage HPP","1216.000","Khimti Khola","","27o 28' 28\"","27o 39' 23\"","86o 06' 00\"","86o 20' 15\"",""),
+P("Lohare River-1 Storage Hydropower Project","81.000","Lohare Khola","","28o 43' 13\"","28o 53' 41\"","81o 35' 00\"","81o 48' 09\"",""),
+P("Lower Badigad Storage HEP","350.000","Badigad","","27o 57' 00\"","28o 11' 00\"","83o 16' 00\"","83o 29' 25\"",""),
+P("Lower Uttarganga (Reserved)","23.000","Uttar Ganga","","28o 35' 00\"","28o 37' 40\"","82o 45' 14\"","82o 49' 15\"",""),
+P("Machhapuchhre Modi (Reserved)","24.600","Modi","","28o 29' 19\"","28o 30' 56\"","83o 53' 15\"","83o 55' 00\"","Ghandruk,Lwangghale (Kaski)"),
+P("Madi Khola","3.600","Madi Khola","","28o 22' 45\"","28o 23' 50\"","82o 30' 50\"","82o 32' 30\"","(Rolpa)"),
+P("Madi Siti","128.000","Madi Khola","","28o 10' 23\"","28o 13' 05\"","84o 08' 35\"","84o 14' 45\"","(Lamjung)"),
+P("Manahari Khola HPP","55.000","Manahari","","27o 32' 15\"","27o 36' 38\"","84o 51' 13\"","84o 55' 54\"",""),
+P("Marshyangdi 3 HEP","61.390","Marshyangdi","","28o 05' 27\"","28o 08' 09\"","84o 25' 39\"","84o 27' 30\"","Nauthar (Lamjung) Rupakot (Tanahu)"),
+P("Mugu Karnali HEP","89.350","Mugu karnali","","29o 32' 53\"","29o 36' 06\"","82o 06' 46\"","82o 13' 45\"",""),
+P("Nagmati Reservoir (DWRI)","2.120","Nagmati","","27o 45' 00\"","27o 47' 30\"","85o 25' 00\"","85o 27' 30\"",""),
+P("Super Budhigandaki HEP","34.390","Budhigandaki","","28o 33' 30\"","28o 35' 00\"","84o 41' 15\"","84o 45' 00\"","Samagaun (Gorkha)"),
+P("Surnayagad Storage HPP","114.000","Surnaya Gad","","29o 18' 40\"","29o 24' 00\"","80o 19' 10\"","80o 28' 00\"",""),
+P("Syar Khola (Reserved)","59.500","Syar","","28o 27' 40\"","28o 29' 29\"","84o 57' 35\"","85o 02' 50\"","Chhaikampar,Chunchet (Gorkha)"),
+P("Tatu Khola HPP","3.100","Tatu Khola","","28o 50' 45\"","28o 55' 45\"","83o 02' 30\"","83o 12' 30\"","Mukot,Lawan,Sahartara (Dolpa)"),
+P("Tila HEP","41.660","Tila","","29o 09' 39\"","29o 12' 07\"","81o 52' 00\"","81o 54' 49\"",""),
+P("Tom Dogar(Budhigandaki)","40.200","Budhigandaki","","28o 29' 16\"","28o 30' 37\"","84o 50' 52\"","84o 52' 40\"",""),
+P("Upper Badigad","5.000","Badigad","","28o 07' 00\"","28o 10' 00\"","83o 17' 20\"","83o 19' 40\"","(Gulmi)"),
+P("Upper Hongu (Reserved)","38.000","Hongu","","27o 34' 40\"","27o 36' 42\"","86o 53' 39\"","86o 55' 22\"",""),
+P("Upper Karnali B","113.000","Karnali","","28o 58' 20\"","29o 05' 32\"","81o 24' 02\"","81o 30' 00\"",""),
+P("Upper Khudi-A (Reserved)","27.400","Khudi","","28o 21' 50\"","28o 24' 27\"","84o 16' 43\"","84o 19' 36\"","Ghanpokhara,Khudi (Lamjung)"),
+P("Upper Lotikarnali","73.800","Karnali","","29o 49' 35\"","29o 50' 52\"","82o 06' 23\"","82o 11' 22\"","Mimi (Humla)"),
+P("Yanma Khola","65.000","Yangma Khola","","27o 39' 00\"","27o 41' 31\"","87o 47' 52\"","87o 50' 00\"","(Taplejung)")
+]
+};
+
+// ============ DYNAMIC DOED FETCH + CACHE ============
+var doedPages = {
+    appsl_lt1: 'https://doed.gov.np/pages/appslhydrolessthan1/',
+    appsl_gt1: 'https://doed.gov.np/pages/appslhydromorethan1/',
+    sl_lt1:    'https://doed.gov.np/pages/hydrolessthan1/',
+    sl_gt1:    'https://doed.gov.np/pages/hydromorethan1/',
+    appgl:     'https://doed.gov.np/pages/appclhydro/',
+    gl_lt1:    'https://doed.gov.np/pages/clhydrolessthan1/',
+    gl_gt1:    'https://doed.gov.np/pages/clhydromorethan1/',
+    gon_studied: 'https://doed.gov.np/pages/gonstudied/',
+    gon_under_study: 'https://doed.gov.np/pages/gonunderstudy/'
+};
+var corsProxies = [
+    'https://api.allorigins.win/raw?url=',
+    'https://corsproxy.io/?',
+    'https://api.codetabs.com/v1/proxy?quest='
+];
+
+function parseDOEDTable(html, category) {
+    var parser = new DOMParser();
+    var doc = parser.parseFromString(html, 'text/html');
+    var rows = doc.querySelectorAll('table tbody tr');
+    var results = [];
+    var isAppSL = (category === 'appsl_gt1');
+    rows.forEach(function(row) {
+        var cells = row.querySelectorAll('td');
+        if (!cells || cells.length < 10) return;
+        var offset = isAppSL ? 0 : 1;
+        var project = (cells[1] ? cells[1].textContent.trim() : '');
+        var capacity = (cells[2] ? cells[2].textContent.trim() : '');
+        var river = (cells[3] ? cells[3].textContent.trim() : '');
+        var promoter = (cells[6 + offset] ? cells[6 + offset].textContent.trim() : '');
+        var latMinIdx = 8 + offset, latMaxIdx = 9 + offset, lonMinIdx = 10 + offset, lonMaxIdx = 11 + offset, vdcIdx = 12 + offset;
+        var latMin = (cells[latMinIdx] ? cells[latMinIdx].textContent.trim().replace(/\s+/g,' ') : '');
+        var latMax = (cells[latMaxIdx] ? cells[latMaxIdx].textContent.trim().replace(/\s+/g,' ') : '');
+        var lonMin = (cells[lonMinIdx] ? cells[lonMinIdx].textContent.trim().replace(/\s+/g,' ') : '');
+        var lonMax = (cells[lonMaxIdx] ? cells[lonMaxIdx].textContent.trim().replace(/\s+/g,' ') : '');
+        var vdc = (cells[vdcIdx] ? cells[vdcIdx].textContent.trim() : '');
+        if (project && capacity) {
+            results.push({project:project, capacity:capacity, river:river, promoter:promoter, lat_min:latMin, lat_max:latMax, lon_min:lonMin, lon_max:lonMax, vdc:vdc});
+        }
+    });
+    return results;
+}
+
+function fetchWithProxy(url, proxyIdx, callback) {
+    if (proxyIdx >= corsProxies.length) { callback(null); return; }
+    var fullUrl = corsProxies[proxyIdx] + encodeURIComponent(url);
+    var xhr = new XMLHttpRequest();
+    xhr.timeout = 15000;
+    xhr.onload = function() { if (xhr.status === 200 && xhr.responseText.length > 1000) callback(xhr.responseText); else fetchWithProxy(url, proxyIdx + 1, callback); };
+    xhr.onerror = xhr.ontimeout = function() { fetchWithProxy(url, proxyIdx + 1, callback); };
+    xhr.open('GET', fullUrl);
+    xhr.send();
+}
+
+function loadCachedData() {
+    try {
+        var cached = localStorage.getItem('doed_cached_data');
+        if (cached) {
+            var data = JSON.parse(cached);
+            if (data && data.timestamp && (Date.now() - data.timestamp < 365 * 24 * 3600000)) {
+                for (var cat in data.categories) {
+                    if (data.categories[cat].length > (embeddedData[cat] || []).length) {
+                        embeddedData[cat] = data.categories[cat];
+                        layerConfig[cat].loaded = false;
+                    }
+                }
+                return true;
+            }
+        }
+    } catch(e) {}
+    return false;
+}
+
+function saveCachedData() {
+    try {
+        var toCache = { timestamp: Date.now(), categories: {} };
+        for (var cat in doedPages) toCache.categories[cat] = embeddedData[cat];
+        localStorage.setItem('doed_cached_data', JSON.stringify(toCache));
+    } catch(e) {}
+}
+
+function fetchAllDOED() {
+    var pending = Object.keys(doedPages).length;
+    var anyUpdated = false;
+    for (var cat in doedPages) {
+        (function(c) {
+            fetchWithProxy(doedPages[c], 0, function(html) {
+                if (html) {
+                    var parsed = parseDOEDTable(html, c);
+                    if (parsed.length > (embeddedData[c] || []).length) {
+                        embeddedData[c] = parsed;
+                        layerConfig[c].loaded = false;
+                        if (layerConfig[c].visible) {
+                            layerConfig[c].layer.clearLayers();
+                            layerConfig[c].loaded = false;
+                            createProjectData(embeddedData[c], c);
+                        }
+                        anyUpdated = true;
+                    }
+                }
+                pending--;
+                if (pending === 0) {
+                    if (anyUpdated) saveCachedData();
+                    updateStats();
+                }
+            });
+        })(cat);
+    }
+}
+
+function updateStats() {
+    var total = 0;
+    for (var k in embeddedData) total += embeddedData[k].length;
+    total += hydroStations.length;
+    var counts = [];
+    var labels = {appsl_lt1:'AppSL<1',appsl_gt1:'AppSL>1',sl_lt1:'SL<1',sl_gt1:'SL>1',appgl:'AppGL',gl_lt1:'GL<1',gl_gt1:'GL>1',pp_lt1:'PP<1',pp_gt1:'PP>1',gon_studied:'GoNS',gon_under_study:'GoNUS'};
+    for (var k in embeddedData) counts.push(labels[k] + ':' + embeddedData[k].length);
+    document.getElementById('stats-bar').textContent = 'Total: ' + total + ' projects + ' + hydroStations.length + ' stations | ' + counts.join(' ');
+}
+
+// Request persistent storage to prevent browser eviction
+if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().then(function(granted) {
+        console.log('Persistent storage ' + (granted ? 'granted' : 'denied'));
+    });
+}
+
+// Load cached data first (don't auto-fetch)
+var hasCached = loadCachedData();
+updateStats();
+
+// ============ RECENT SEARCHES ============
+function getRecentSearches() {
+    try { return JSON.parse(localStorage.getItem('recent_searches') || '[]'); } catch(e) { return []; }
+}
+function saveRecentSearch(name, lat, lon) {
+    var recents = getRecentSearches();
+    // Remove duplicate
+    recents = recents.filter(function(r) { return r.name !== name; });
+    recents.unshift({ name: name, lat: lat, lon: lon, time: Date.now() });
+    if (recents.length > 10) recents = recents.slice(0, 10);
+    try { localStorage.setItem('recent_searches', JSON.stringify(recents)); } catch(e) {}
+}
+
+// ============ SEARCH ============
+var searchInput = document.getElementById('map-search');
+var suggestionsDiv = document.getElementById('suggestions');
+var searchTimer;
+
+// Show recent searches on focus when input is empty
+searchInput.addEventListener('focus', function() {
+    if (searchInput.value.trim().length < 2) {
+        var recents = getRecentSearches();
+        if (recents.length > 0) {
+            suggestionsDiv.innerHTML = '';
+            var header = document.createElement('div');
+            header.className = 'suggestion-header';
+            header.textContent = '🕐 Recent Searches';
+            suggestionsDiv.appendChild(header);
+            recents.forEach(function(r) {
+                var div = document.createElement('div');
+                div.className = 'suggestion-item';
+                div.textContent = r.name;
+                div.onclick = function() {
+                    map.setView([r.lat, r.lon], 12);
+                    suggestionsDiv.style.display = 'none';
+                    searchInput.value = r.name;
+                };
+                suggestionsDiv.appendChild(div);
+            });
+            suggestionsDiv.style.display = 'block';
+        }
+    }
+});
+
+searchInput.addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function() {
+        var query = searchInput.value.trim().toLowerCase();
+        suggestionsDiv.innerHTML = '';
+        if (query.length < 2) {
+            // Show recent searches if query is short
+            searchInput.dispatchEvent(new Event('focus'));
+            return;
+        }
+        var results = [];
+        for (var cat in embeddedData) {
+            (embeddedData[cat] || []).forEach(function(p) {
+                if (p.project.toLowerCase().indexOf(query) !== -1 ||
+                    (p.river && p.river.toLowerCase().indexOf(query) !== -1) ||
+                    (p.vdc && p.vdc.toLowerCase().indexOf(query) !== -1)) {
+                    results.push({name: p.project + ' (' + p.capacity + ' MW)', data: p, cat: cat});
+                }
+            });
+        }
+        hydroStations.forEach(function(s) {
+            if (s.n.toLowerCase().indexOf(query) !== -1) {
+                results.push({name: s.n + ' (Hydro Station)', data: s, cat: 'hydro', isHydro: true});
+            }
+        });
+        if (results.length > 0) {
+            suggestionsDiv.style.display = 'block';
+            results.slice(0, 15).forEach(function(r) {
+                var div = document.createElement('div');
+                div.className = 'suggestion-item';
+                div.textContent = r.name;
+                div.onclick = function() {
+                    var lat, lon;
+                    if (r.isHydro) {
+                        lat = r.data.lat; lon = r.data.lon;
+                        map.setView([lat, lon], 12);
+                        if (!layerConfig.hydro.loaded) loadHydroStations();
+                        if (!layerConfig.hydro.visible) { layerConfig.hydro.layer.addTo(map); layerConfig.hydro.visible = true; document.getElementById('toggle_hydro').classList.add('active'); }
+                    } else {
+                        var lat1 = parseDMS(r.data.lat_min), lat2 = parseDMS(r.data.lat_max);
+                        var lon1 = parseDMS(r.data.lon_min), lon2 = parseDMS(r.data.lon_max);
+                        if (isNaN(lat1)) lat1 = lat2; if (isNaN(lat2)) lat2 = lat1;
+                        if (isNaN(lon1)) lon1 = lon2; if (isNaN(lon2)) lon2 = lon1;
+                        lat = (lat1+lat2)/2; lon = (lon1+lon2)/2;
+                        if (!isNaN(lat) && !isNaN(lon)) {
+                            map.setView([lat, lon], 12);
+                            if (!layerConfig[r.cat].loaded) createProjectData(embeddedData[r.cat], r.cat);
+                            if (!layerConfig[r.cat].visible) { layerConfig[r.cat].layer.addTo(map); layerConfig[r.cat].visible = true; document.getElementById('toggle_' + r.cat).classList.add('active'); }
+                        }
+                    }
+                    var searchName = r.isHydro ? r.data.n : r.data.project;
+                    saveRecentSearch(searchName, lat, lon);
+                    suggestionsDiv.style.display = 'none';
+                    searchInput.value = searchName;
+                };
+                suggestionsDiv.appendChild(div);
+            });
+        } else {
+            fetch('https://nominatim.openstreetmap.org/search?format=json&q=' + encodeURIComponent(query) + '&countrycodes=np&limit=5')
+                .then(function(r){return r.json()}).then(function(data) {
+                    if (data.length > 0) {
+                        suggestionsDiv.style.display = 'block';
+                        data.forEach(function(place) {
+                            var div = document.createElement('div');
+                            div.className = 'suggestion-item';
+                            div.textContent = place.display_name;
+                            div.onclick = function() {
+                                var lat = parseFloat(place.lat), lon = parseFloat(place.lon);
+                                map.setView([lat, lon], 12);
+                                var name = place.display_name.split(',')[0];
+                                saveRecentSearch(name, lat, lon);
+                                suggestionsDiv.style.display = 'none';
+                                searchInput.value = name;
+                            };
+                            suggestionsDiv.appendChild(div);
+                        });
+                    }
+                }).catch(function(){});
+        }
+    }, 200);
+});
+
+function triggerSearch() {
+    var val = searchInput.value.trim();
+    var coords = val.match(/^\s*([\d.]+)\s*,\s*([\d.]+)\s*$/);
+    if (coords) { map.setView([parseFloat(coords[1]), parseFloat(coords[2])], 13); return; }
+    searchInput.dispatchEvent(new Event('input'));
+}
+
+// ============ COORDINATE INPUT & KML ============
+function flashRed(el) {
+    el.style.transition = 'background-color 0.15s';
+    el.style.backgroundColor = '#ff4444';
+    el.style.color = '#fff';
+    setTimeout(function() { el.value = ''; el.style.backgroundColor = ''; el.style.color = ''; }, 600);
+}
+function validateDMSField(prefix, suffix) {
+    var el = document.getElementById(prefix + '_' + suffix);
+    var val = parseFloat(el.value);
+    if (!isNaN(val) && val > 59) {
+        flashRed(el);
+        return false;
+    }
+    return true;
+}
+function syncDMS(prefix) {
+    if (!validateDMSField(prefix, 'm') || !validateDMSField(prefix, 's')) return;
+    var d = parseFloat(document.getElementById(prefix+'_d').value) || 0;
+    var m = parseFloat(document.getElementById(prefix+'_m').value) || 0;
+    var s = parseFloat(document.getElementById(prefix+'_s').value) || 0;
+    document.getElementById(prefix+'_dec').value = (d + m/60 + s/3600).toFixed(6);
+}
+function syncDec(prefix) {
+    var dec = parseFloat(document.getElementById(prefix+'_dec').value) || 0;
+    var d = Math.floor(dec); var rem = (dec - d) * 60;
+    var m = Math.floor(rem); var s = (rem - m) * 60;
+    document.getElementById(prefix+'_d').value = d;
+    document.getElementById(prefix+'_m').value = m;
+    document.getElementById(prefix+'_s').value = s.toFixed(2);
+}
+function getMapCenter() {
+    var c = map.getCenter();
+    document.getElementById('lat_min_dec').value = c.lat.toFixed(6);
+    document.getElementById('lon_min_dec').value = c.lng.toFixed(6);
+    syncDec('lat_min'); syncDec('lon_min');
+}
+function zoomToInputs() {
+    var lat1 = parseFloat(document.getElementById('lat_min_dec').value);
+    var lat2 = parseFloat(document.getElementById('lat_max_dec').value);
+    var lon1 = parseFloat(document.getElementById('lon_min_dec').value);
+    var lon2 = parseFloat(document.getElementById('lon_max_dec').value);
+    if (isNaN(lat1)||isNaN(lon1)) return;
+    if (isNaN(lat2)) lat2 = lat1; if (isNaN(lon2)) lon2 = lon1;
+    rect.setBounds([[lat1,lon1],[lat2,lon2]]);
+    map.fitBounds([[lat1,lon1],[lat2,lon2]], {padding:[30,30]});
+    // Find affected districts
+    findAffectedDistricts(lat1, lat2, lon1, lon2);
+}
+
+// ============ DISTRICT IDENTIFICATION ============
+function pointInPolygon(point, polygon) {
+    var x = point[0], y = point[1];
+    var inside = false;
+    for (var i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        var xi = polygon[i][0], yi = polygon[i][1];
+        var xj = polygon[j][0], yj = polygon[j][1];
+        var intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+    }
+    return inside;
+}
+
+function bboxIntersects(bbox1, bbox2) {
+    return !(bbox1[2] < bbox2[0] || bbox1[0] > bbox2[2] || bbox1[3] < bbox2[1] || bbox1[1] > bbox2[3]);
+}
+
+function findAffectedDistricts(lat1, lat2, lon1, lon2) {
+    var resultDiv = document.getElementById('district-result');
+    var contentDiv = document.getElementById('district-result-content');
+    if (!districtGeoJSON) {
+        resultDiv.style.display = 'block';
+        contentDiv.innerHTML = '<em>District data still loading...</em>';
+        return;
+    }
+    var minLat = Math.min(lat1, lat2), maxLat = Math.max(lat1, lat2);
+    var minLon = Math.min(lon1, lon2), maxLon = Math.max(lon1, lon2);
+    var inputBbox = [minLon, minLat, maxLon, maxLat];
+    
+    // Check points of the input bbox and also check if district polygons intersect
+    var testPoints = [
+        [minLon, minLat], [maxLon, minLat], [maxLon, maxLat], [minLon, maxLat],
+        [(minLon+maxLon)/2, (minLat+maxLat)/2]
+    ];
+    
+    var affected = [];
+    districtGeoJSON.features.forEach(function(feature) {
+        var distName = feature.properties.DIST_EN || feature.properties.DISTRICT || feature.properties.name || feature.properties.Name || '';
+        if (!distName) return;
+        
+        var geom = feature.geometry;
+        var polygons = [];
+        if (geom.type === 'Polygon') polygons = [geom.coordinates];
+        else if (geom.type === 'MultiPolygon') polygons = geom.coordinates;
+        
+        for (var p = 0; p < polygons.length; p++) {
+            var ring = polygons[p][0]; // outer ring
+            // Compute district bbox
+            var dMinX = Infinity, dMinY = Infinity, dMaxX = -Infinity, dMaxY = -Infinity;
+            for (var i = 0; i < ring.length; i++) {
+                if (ring[i][0] < dMinX) dMinX = ring[i][0];
+                if (ring[i][0] > dMaxX) dMaxX = ring[i][0];
+                if (ring[i][1] < dMinY) dMinY = ring[i][1];
+                if (ring[i][1] > dMaxY) dMaxY = ring[i][1];
+            }
+            // Quick bbox check
+            if (!bboxIntersects(inputBbox, [dMinX, dMinY, dMaxX, dMaxY])) continue;
+            
+            // Check if any test point is inside the district polygon
+            for (var t = 0; t < testPoints.length; t++) {
+                if (pointInPolygon(testPoints[t], ring)) {
+                    if (affected.indexOf(distName) === -1) affected.push(distName);
+                    break;
+                }
+            }
+            // Also check if any district vertex is inside the input bbox
+            if (affected.indexOf(distName) === -1) {
+                for (var i = 0; i < ring.length; i++) {
+                    if (ring[i][0] >= minLon && ring[i][0] <= maxLon && ring[i][1] >= minLat && ring[i][1] <= maxLat) {
+                        affected.push(distName);
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    
+    resultDiv.style.display = 'block';
+    if (affected.length === 0) {
+        contentDiv.innerHTML = '<em>No districts found for this boundary</em>';
+    } else {
+        affected.sort();
+        contentDiv.innerHTML = affected.map(function(d) {
+            return '<span class="district-tag">' + d + '</span>';
+        }).join(' ');
+    }
+}
+
+function resetAll() {
+    ['lat_min','lat_max','lon_min','lon_max'].forEach(function(p) {
+        document.getElementById(p+'_d').value='';
+        document.getElementById(p+'_m').value='';
+        document.getElementById(p+'_s').value='';
+        document.getElementById(p+'_dec').value='';
+    });
+    rect.setBounds([[0,0],[0,0]]);
+    // Zoom out to show entire Nepal with district boundaries
+    map.fitBounds([[26.347, 80.058], [30.447, 88.201]], {padding:[10,10]});
+    if (!districtLayer._map) districtLayer.addTo(map);
+    // Hide district result
+    document.getElementById('district-result').style.display = 'none';
+}
+function toDMS(deg, isLat) {
+    var absolute = Math.abs(deg);
+    var d = Math.floor(absolute);
+    var m = Math.floor((absolute - d) * 60);
+    var s = ((absolute - d) * 60 - m) * 60;
+    var hemisphere = isLat ? (deg >= 0 ? 'N' : 'S') : (deg >= 0 ? 'E' : 'W');
+    return d + '\u00B0 ' + m + "' " + s.toFixed(2) + '" ' + hemisphere;
+}
+
+function generateKML() {
+    var lat1=parseFloat(document.getElementById('lat_min_dec').value);
+    var lat2=parseFloat(document.getElementById('lat_max_dec').value);
+    var lon1=parseFloat(document.getElementById('lon_min_dec').value);
+    var lon2=parseFloat(document.getElementById('lon_max_dec').value);
+    if(isNaN(lat1)||isNaN(lon1)){alert('Enter coordinates first');return;}
+    if(isNaN(lat2))lat2=lat1;if(isNaN(lon2))lon2=lon1;
+
+    var corners = [
+        {name:'SW Corner', lat:lat1, lon:lon1},
+        {name:'SE Corner', lat:lat1, lon:lon2},
+        {name:'NE Corner', lat:lat2, lon:lon2},
+        {name:'NW Corner', lat:lat2, lon:lon1}
+    ];
+
+    var cornerPlacemarks = corners.map(function(c, i) {
+        var dmsLabel = toDMS(c.lat, true) + ', ' + toDMS(c.lon, false);
+        return '<Placemark>\n' +
+            '<name>' + dmsLabel + '</name>\n' +
+            '<description>' + c.name + ' (P' + (i+1) + ')\nLat: ' + toDMS(c.lat, true) + '\nLon: ' + toDMS(c.lon, false) + '\nDecimal: ' + c.lat.toFixed(6) + ', ' + c.lon.toFixed(6) + '</description>\n' +
+            '<Style><IconStyle><color>ff0000ff</color><scale>1.2</scale></IconStyle><LabelStyle><scale>0.9</scale></LabelStyle></Style>\n' +
+            '<Point><coordinates>' + c.lon + ',' + c.lat + ',0</coordinates></Point>\n' +
+            '</Placemark>';
+    }).join('\n');
+
+    var kml='<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n<name>Project Boundary</name>\n' +
+        '<Placemark>\n<name>Boundary Region</name>\n' +
+        '<Style><LineStyle><color>ff0033ff</color><width>2</width></LineStyle><PolyStyle><color>330033ff</color></PolyStyle></Style>\n' +
+        '<Polygon><outerBoundaryIs><LinearRing><coordinates>\n' +
+        lon1+','+lat1+',0\n'+lon2+','+lat1+',0\n'+lon2+','+lat2+',0\n'+lon1+','+lat2+',0\n'+lon1+','+lat1+',0\n' +
+        '</coordinates></LinearRing></outerBoundaryIs></Polygon>\n</Placemark>\n' +
+        cornerPlacemarks + '\n</Document>\n</kml>';
+
+    var blob=new Blob([kml],{type:'application/vnd.google-earth.kml+xml'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='boundary_dms.kml';a.click();
+}
+
+// ============ STATUS BANNER HELPER ============
+function showStatus(msg, type, holdMs) {
+    var el = document.getElementById('status-banner');
+    el.textContent = msg;
+    el.className = 'status-banner show' + (type ? ' ' + type : '');
+    clearTimeout(showStatus._t);
+    showStatus._t = setTimeout(function() { el.classList.remove('show'); }, holdMs || 8000);
+}
+
+// ============ LIVE GPS LOCATION ============
+var userLocationMarker = null;
+var userLatLng = null;
+var locationWatchId = null;
+
+var userLocIcon = L.divIcon({
+    className: '',
+    html: '<div class="user-location-marker"><div class="user-location-ping"></div><div class="user-location-core"></div></div>',
+    iconSize: [18, 18],
+    iconAnchor: [9, 9]
+});
+
+// Human-readable explanation for each GPS error code, including the Android-specific
+// double permission gate (Chrome site permission + Android OS app permission).
+function describeGeoError(err) {
+    if (err.code === 1) {
+        return '📍 Location permission denied. On Android check BOTH: (1) tap the lock/info icon in the ' +
+               'address bar → Permissions → Location → Allow, AND (2) Android Settings → Apps → Chrome → ' +
+               'Permissions → Location → Allow, and make sure the phone\'s GPS/Location toggle is ON.';
+    }
+    if (err.code === 2) {
+        return '📍 Position unavailable. Turn on GPS/Location Services and make sure you have a clear view ' +
+               'of the sky or a network/Wi-Fi signal, then tap the locate button again.';
+    }
+    if (err.code === 3) {
+        return '📍 Location request timed out. Move to an open area (away from tall buildings) and retry.';
+    }
+    return '📍 Could not get your location: ' + err.message;
+}
+
+function startLocationWatch() {
+    if (!navigator.geolocation) { showStatus('Geolocation is not supported by this browser.', 'err'); return; }
+    if (!window.isSecureContext) {
+        showStatus('⚠ GPS is blocked because this page is not on a secure origin (https:// or localhost). ' +
+                    'Opening it as a local file often fails on Android for this reason — host it online (see notes) to fix.', 'err', 12000);
+        return;
+    }
+    locationWatchId = navigator.geolocation.watchPosition(
+        function(pos) {
+            var lat = pos.coords.latitude;
+            var lng = pos.coords.longitude;
+            userLatLng = [lat, lng];
+            if (!userLocationMarker) {
+                userLocationMarker = L.marker(userLatLng, { icon: userLocIcon, zIndexOffset: 9999 }).addTo(map);
+                userLocationMarker.bindPopup('<b>📍 My Location</b><br>Lat: ' + lat.toFixed(6) + '<br>Lon: ' + lng.toFixed(6));
+            } else {
+                userLocationMarker.setLatLng(userLatLng);
+                userLocationMarker.setPopupContent('<b>📍 My Location</b><br>Lat: ' + lat.toFixed(6) + '<br>Lon: ' + lng.toFixed(6));
+            }
+            document.getElementById('btn-locate').classList.add('active');
+        },
+        function(err) {
+            console.warn('Location error:', err.message);
+            showStatus(describeGeoError(err), 'err', 12000);
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+}
+
+function flyToMyLocation() {
+    if (!window.isSecureContext) {
+        showStatus('⚠ GPS is blocked on this local file on Android. Host this page over https:// (e.g. GitHub Pages) to enable location.', 'err', 12000);
+        return;
+    }
+    if (!userLatLng) {
+        startLocationWatch();
+        navigator.geolocation.getCurrentPosition(
+            function(pos) {
+                userLatLng = [pos.coords.latitude, pos.coords.longitude];
+                map.flyTo(userLatLng, 16, { duration: 1.5, easeLinearity: 0.25 });
+                if (!userLocationMarker) {
+                    userLocationMarker = L.marker(userLatLng, { icon: userLocIcon, zIndexOffset: 9999 }).addTo(map);
+                }
+                userLocationMarker.bindPopup('<b>📍 My Location</b><br>Lat: ' + pos.coords.latitude.toFixed(6) + '<br>Lon: ' + pos.coords.longitude.toFixed(6)).openPopup();
+                document.getElementById('btn-locate').classList.add('active');
+            },
+            function(err) { showStatus(describeGeoError(err), 'err', 12000); },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+        return;
+    }
+    map.flyTo(userLatLng, 16, { duration: 1.5, easeLinearity: 0.25 });
+    userLocationMarker.openPopup();
+}
+
+// Start watching location on load
+startLocationWatch();
+
+// ============ OFFLINE TILE CACHING (Service Worker) ============
+// Registers sw.js, which must sit in the SAME FOLDER as this html file and be
+// served over https:// (or http://localhost) — Service Workers, like Geolocation,
+// refuse to run on insecure origins. Once registered, the app automatically
+// saves whatever satellite area you zoom/pan to, with no button needed.
+if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js')
+        .then(function() { console.log('Offline tile cache ready.'); })
+        .catch(function(err) { console.log('Service worker registration failed:', err); });
+} else {
+    console.log('Service worker/offline caching unavailable: not a secure context (needs https:// hosting).');
+}
+
+// Notify the user upfront if the environment can't support GPS/offline caching at all
+window.addEventListener('load', function() {
+    if (!window.isSecureContext) {
+        showStatus('⚠ Running from a local file. GPS and offline map saving need this page hosted at an https:// address (see hosting notes provided).', 'err', 14000);
+    }
+});
+
+// ---- Tile math: convert lat/lon bounds to XYZ tile numbers at a given zoom ----
+function lonToTileX(lon, z) { return Math.floor((lon + 180) / 360 * Math.pow(2, z)); }
+function latToTileY(lat, z) {
+    var rad = lat * Math.PI / 180;
+    return Math.floor((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 * Math.pow(2, z));
+}
+
+// ============ AUTOMATIC OFFLINE CACHING ============
+// Whenever the user finishes panning/zooming ("settles" on a view), the tiles
+// currently on screen are silently pre-fetched so the Service Worker's
+// cache-first rule (see sw.js) has them stored for offline use later.
+// No button, no prompt — this just runs in the background.
+var autoCacheTimer = null;
+var autoCaching = false;
+
+function scheduleAutoCache() {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+    clearTimeout(autoCacheTimer);
+    // Wait until the view has been still for a moment ("zoomed perfectly") before
+    // fetching, so we don't re-download tiles on every intermediate frame while
+    // the user is still actively zooming or dragging.
+    autoCacheTimer = setTimeout(autoCacheCurrentView, 900);
+}
+
+async function autoCacheCurrentView() {
+    if (autoCaching) return;
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+    var reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return; // service worker not active yet (e.g. first load) — will catch the next settle event
+
+    var z0 = map.getZoom();
+    var bounds = map.getBounds();
+    var x1 = lonToTileX(bounds.getWest(), z0), x2 = lonToTileX(bounds.getEast(), z0);
+    var y1 = latToTileY(bounds.getNorth(), z0), y2 = latToTileY(bounds.getSouth(), z0);
+    var tiles = [];
+    for (var x = x1; x <= x2; x++) {
+        for (var y = y1; y <= y2; y++) tiles.push({ x: x, y: y, z: z0 });
+    }
+    // Safety cap: skip auto-caching very wide zoomed-out views (e.g. whole-country
+    // level) so it doesn't silently burn mobile data — only caches once you've
+    // zoomed in to a normal working/site-inspection level.
+    if (tiles.length === 0 || tiles.length > 60) return;
+
+    autoCaching = true;
+    var batchSize = 6;
+    for (var i = 0; i < tiles.length; i += batchSize) {
+        var batch = tiles.slice(i, i + batchSize).map(function(t) {
+            return fetch(currentBaseLayer.getTileUrl(t), { mode: 'no-cors' }).catch(function() {});
+        });
+        await Promise.all(batch);
+    }
+    showStatus('✅ This zoomed view is now saved for offline use.', 'ok', 3500);
+    autoCaching = false;
+}
+
+map.on('moveend', scheduleAutoCache);
+map.whenReady(function() { scheduleAutoCache(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "DOED Nepal Hydropower KML Generator",
+  "short_name": "Hydro KML",
+  "description": "Offline-capable site locator and KML/coordinate export tool for hydropower engineering fieldwork.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#002147",
+  "theme_color": "#002147",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
